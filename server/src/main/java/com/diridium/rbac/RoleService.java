@@ -201,8 +201,10 @@ class RoleService {
         if (repo.getRoleById(roleId) == null) {
             throw new MirthApiException(Status.NOT_FOUND);
         }
-        adminGuard.validateUserRoleAssignment(userId, roleId);
-        repo.assignUserRole(userId, roleId);
+        synchronized (AdminRoleGuard.ROLE_CHANGES) {
+            adminGuard.validateUserRoleAssignment(userId, roleId);
+            repo.assignUserRole(userId, roleId);
+        }
         cacheInvalidator.run();
         auditLog.assignment("Assigned", userId, roleId);
     }
@@ -217,8 +219,10 @@ class RoleService {
      *                           if removing this user would leave zero admins
      */
     void removeUserRole(int userId) {
-        adminGuard.validateUserRoleRemoval(userId);
-        repo.removeUserRole(userId);
+        synchronized (AdminRoleGuard.ROLE_CHANGES) {
+            adminGuard.validateUserRoleRemoval(userId);
+            repo.removeUserRole(userId);
+        }
         cacheInvalidator.run();
         auditLog.assignment("Removed", userId, null);
     }

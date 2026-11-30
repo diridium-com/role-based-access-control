@@ -274,3 +274,26 @@ The list and removal are admin-only, like role export and import.
 - Browser tests: who sees the task, the list with the disabled plugins, Remove Selected and Remove All with their confirmations, and an empty list.
 - The e2e suite: a made-up grant is listed and no registered permission is, a View Roles and Manage Roles holder who is not the admin is refused both calls, and a removal takes the made-up grant and leaves the engine permission.
 - Both dialogs, driven on OIE 4.7.0 with a role still holding "Use Perm Test", the permission of a throwaway test plugin that doesn't ship, after the plugin's version 2 renamed it: both listed it, and the web dialog removed a made-up grant while that role kept its engine permissions.
+
+## 2026-11-29: UserRoles, for plugins that set a user's role
+
+Two sign-in plugins give users a role from their directory or identity provider groups: OIDC Authentication (gibson9583/oie-oidc-auth), and the LDAP plugin, which isn't released yet. Both call rbac's repository by reflection. Those calls bypass rbac's last-admin check, cache refresh and audit event, so each plugin repeats the check and the refresh itself. `com.diridium.rbac.UserRoles` is the supported way. Plugins still call it by reflection, so they need no build or install dependency on rbac.
+
+Roles are given by name. Role ids differ between engines, for example after a role export and import, and both plugins are configured with names. The database's name lookup ignores case on MySQL and SQL Server, so `UserRoles` checks the role it finds against the name and answers the same on every database.
+
+`assign` returns a code for each expected outcome. An unexpected failure, such as the database being down, throws. Both plugins catch every exception around their reflection calls (read in the code of OIDC 1.0.3 and of the LDAP plugin), so the caller can log the cause.
+
+There is no method to take a role away. Neither plugin's code does that today. A method is easy to add later, but once a plugin relies on one, removing it means a deprecation. The contract test pins the exact set of public methods so that each new one is a deliberate choice.
+
+Role changes on one engine now run one at a time. A lock around the last-admin check and the write was considered and rejected on 2026-06-12, when only people changed roles in the Administrator, with a note to revisit if roles were ever changed programmatically. Sign-in plugins change roles programmatically, at every sign-in. A restart doesn't repair a race there either. rbac restores the admin role at startup only to a user 1 left with no role, and a plugin moves users to another role. The lock covers `UserRoles.assign` and the Administrators' Assign Role and Remove Role. Engines sharing one database aren't covered.
+
+The audit event names the plugin as the caller gives it. rbac doesn't check that name: any plugin in the engine can write rbac's tables directly.
+
+OIDC's direct calls keep working. Going by its code, if they stopped working, OIDC 1.0.3 would log a warning in mirth.log at each sign-in and leave the user's role as it was, until a new OIDC release. They are deprecated, and a later release, named in the release notes, ends support for them.
+
+### Tests
+
+- Unit tests: each code `assign` returns, a name differing only in case where the database ignores case, the last admin kept, a database failure thrown with nothing recorded, the audit event and the one user's cache refresh.
+- A race test starts two demotions of the last two admins at the same moment: once with both through `UserRoles`, once with one through `UserRoles` and one through the Administrator's Assign Role. It checks that one admin is left. With the lock removed, both demotions went through in both cases and no admin was left. With only the Administrator path's lock removed, the second case failed.
+- A contract test pins the class name, its exact public methods, their signatures and the codes, looked up the way plugins look them up.
+- The e2e suite calls `UserRoles` from a channel deploy script on OIE 4.7.0, by reflection and with no signed-in user, as a sign-in plugin does. Before writing it, a probe showed a deploy script can reach rbac's classes through `Class.forName`. Not measured: whether that is the class loader a plugin's own classes see. The LDAP plugin's switch to `UserRoles` will test that.

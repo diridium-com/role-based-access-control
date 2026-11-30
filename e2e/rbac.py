@@ -280,7 +280,7 @@ def role_file(roles, format_version="1"):
     return "".join(out)
 
 
-# ---------- channels: never deployed; the checks only list, read and remove them
+# ---------- channels: the checks list, read and remove them; only user_roles deploys one, for its deploy script
 
 CHANNEL_FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "channel.xml")
 
@@ -299,6 +299,18 @@ def create_channel(api, cid, name):
     # The answer is a bare boolean, which the engine renders as JSON but not as XML (HTTP 406).
     status, text = api.request("POST", "/channels", channel_xml(cid, name), accept="application/json")
     return status in (200, 201) and "true" in text, f"HTTP {status} {api.reason}: {text[:200]}"
+
+
+def deploy_channel(api, cid):
+    return api.request("POST", f"/channels/{cid}/_deploy", query={"returnErrors": "true"}, accept="application/json")
+
+
+def undeploy_channel(api, cid):
+    return api.request("POST", f"/channels/{cid}/_undeploy", query={"returnErrors": "true"}, accept="application/json")
+
+
+def delete_channel(api, cid):
+    return api.request("DELETE", f"/channels/{cid}", accept="application/json")
 
 
 def rename_channel(api, cid, name):

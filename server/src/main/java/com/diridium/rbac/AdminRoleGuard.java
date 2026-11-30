@@ -38,22 +38,27 @@ import com.mirth.connect.client.core.api.MirthApiException;
  * <p>When no admin role exists (edge case during bootstrap or after disaster),
  * the guard is permissive — there is no admin role to protect.</p>
  *
- * <p><b>Concurrency:</b> the floor checks are check-then-act and deliberately
- * unsynchronized — they are best-effort under concurrent mutations. Defeating
- * them requires two requests that each strip one of the last two admins to
- * interleave within the milliseconds between the COUNT and the write, which
- * no realistic admin-UI usage produces. A lock spanning validate-plus-mutate
- * was considered and rejected (2026-06-12): concurrency machinery in
- * security-critical code is its own mistake generator. If the race ever
- * fires, recovery is a server restart — {@link AdminRoleSeeder} re-floors
- * user 1 if they end up roleless. Revisit only if admins start mutating
- * roles programmatically/concurrently via the REST API.</p>
+ * <p><b>Concurrency:</b> the floor checks for a user's role are check-then-act,
+ * so {@link RoleService} and {@link UserRoles} hold {@link #ROLE_CHANGES} from
+ * the check through the write. Two changes that each move one of the last two
+ * admins off the admin role then run one at a time, and the second is refused.
+ * A lock was considered and rejected on 2026-06-12, when only people changed
+ * roles, through the Administrator, with a note to revisit if roles were ever
+ * changed programmatically. Sign-in plugins now change roles at every sign-in,
+ * and a restart doesn't undo the race in their case: {@link AdminRoleSeeder}
+ * gives user 1 the admin role back only when user 1 has no role at all. The
+ * lock covers one engine, not engines sharing one database. Outside plugins
+ * that still call {@link RbacRepository#assignUserRole} directly don't take
+ * it.</p>
  *
  * <p>Validation failures throw {@link MirthApiException} with
  * {@link Status#BAD_REQUEST} so the admin UI can surface a clean error code
  * + message instead of a wrapped {@link com.mirth.connect.client.core.ClientException}.</p>
  */
 class AdminRoleGuard {
+
+    /** Held from a floor check on a user's role through the write it allows; see the class comment. */
+    static final Object ROLE_CHANGES = new Object();
 
     private final RbacRepository repo;
     private final Supplier<Set<String>> requiredPermissionsSupplier;
@@ -157,20 +162,28 @@ class AdminRoleGuard {
      *                           assignment would leave zero admins
      */
     void validateUserRoleAssignment(int userId, int newRoleId) {
-        Integer adminRoleId = getAdminRoleId();
-        if (adminRoleId == null) {
-            return;
+        if (leavesNoAdmin(userId, newRoleId)) {
+            throw badRequest("Cannot reassign the last admin user to a non-admin role; assign another admin first");
         }
-        if (newRoleId == adminRoleId) {
-            return; // Becoming or staying an admin — fine
+    }
+
+    /**
+     * Whether giving the user this role would move the last admin user off the admin role.
+     *
+     * @param userId    the user whose role would change
+     * @param newRoleId the role the user would hold
+     * @return {@code true} when the user is the only user holding the admin role and the new role is another one
+     */
+    boolean leavesNoAdmin(int userId, int newRoleId) {
+        Integer adminRoleId = getAdminRoleId();
+        if (adminRoleId == null || newRoleId == adminRoleId) {
+            return false; // no admin role to protect, or becoming or staying an admin
         }
         Integer currentRoleId = repo.getUserRoleId(userId);
         if (currentRoleId == null || !currentRoleId.equals(adminRoleId)) {
-            return; // Wasn't an admin to begin with
+            return false; // wasn't an admin to begin with
         }
-        if (repo.countUsersByRoleId(adminRoleId) <= 1) {
-            throw badRequest("Cannot reassign the last admin user to a non-admin role; assign another admin first");
-        }
+        return repo.countUsersByRoleId(adminRoleId) <= 1;
     }
 
     private static MirthApiException badRequest(String message) {

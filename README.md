@@ -96,6 +96,40 @@ A role stores a plugin's permission by its display name, the name the role edito
 
 The engine's plugin-settings calls (`/api/extensions/{name}/properties`) are allowed only under the exact name of an installed extension, and rbac's own settings only to the admin role.
 
+## Setting a user's role from another plugin
+
+A plugin that signs users in, from a directory or an identity provider for example, can give each user an RBAC role through `com.diridium.rbac.UserRoles`. Call it by reflection, so your plugin has no build or install dependency on RBAC:
+
+```java
+Class<?> userRoles;
+try {
+    userRoles = Class.forName("com.diridium.rbac.UserRoles");
+} catch (ClassNotFoundException e) {
+    return; // RBAC isn't installed, or is older than the first version with UserRoles
+}
+if (!(Boolean) userRoles.getMethod("isReady").invoke(null)) {
+    return; // RBAC hasn't started
+}
+String result = (String) userRoles.getMethod("assign", int.class, String.class, String.class)
+        .invoke(null, userId, "Billing", "My Sign-in Plugin");
+```
+
+Its static methods:
+
+- `isReady()`: whether RBAC has started.
+- `roleNames()`: every role's name, for a settings screen.
+- `adminRoleName()`: the admin role's name.
+- `currentRoleName(userId)`: the user's role, or null when the user has none.
+- `assign(userId, roleName, callerPlugin)`: gives the user the role and returns a code.
+
+`assign` returns `ASSIGNED`, `ALREADY_ASSIGNED`, `NO_SUCH_ROLE`, `LAST_ADMIN` or `NOT_READY`. `LAST_ADMIN` means the user is the last user holding the admin role, so they keep it. On an unexpected failure, such as the database being down, `assign` throws and the role is unchanged. The read methods throw `IllegalStateException` before RBAC has started.
+
+Roles are given by name, because role ids differ between engines. Names are compared exactly on every database, so "billing" doesn't find "Billing". `assign` applies the same last-admin check as Assign Role in the Administrator, refreshes the user's permissions at once, and records an audit event with the user, the role and the plugin name you pass. RBAC records that name as given and doesn't check it.
+
+Role changes on one engine run one at a time, whether they come from `assign` or from the Administrator. Two changes made at the same moment can't both move one of the last two admins off the admin role. Engines that share one database don't wait for each other, and the other engines keep the permissions they cached before the change ([#62](https://github.com/diridium-com/role-based-access-control/issues/62)).
+
+Plugins that call `RbacRepository` and `RbacAuthorizationController.invalidateCache` directly should move to `UserRoles`. Those calls bypass RBAC's last-admin check, cache refresh and audit event, and don't wait for other role changes. They keep working for now, and the release notes will name the release that stops supporting them ([#72](https://github.com/diridium-com/role-based-access-control/issues/72)).
+
 ## If the RBAC tab can't list roles
 
 A role whose name, permission or description contains a control character stops the OIE Administrator and the web Administrator from listing roles. RBAC names it in mirth.log at startup, with its number. Delete it with `curl -k -u admin -H 'X-Requested-With: OpenAPI' -X DELETE https://<engine>:8443/api/extensions/rbac/roles/<number>`, then recreate it in the role editor. Deleting a role also removes it from its users, so assign them the new role.

@@ -4,7 +4,10 @@
 """The fresh scenario's checks, one function per feature. Each takes the Report and a World: the engine, the
 admin's session, the test users' sessions and ids, the roles and the channels the scenario made."""
 
+import json
+import time
 import types
+import uuid
 import xml.etree.ElementTree as ET
 import urllib.parse
 
@@ -462,6 +465,111 @@ def orphaned_permissions(r, w):
     deleted = [b.delete_role(w.api, x)[0] for x in (rid, w.roles.pop("orphan_manager"))]
     r.check("orphaned permissions: its roles are removed again", unassigned in (200, 204)
             and all(d in (200, 204) for d in deleted), f"unassign HTTP {unassigned}, delete HTTP {deleted}")
+
+
+# The deploy script user_roles runs: it calls UserRoles the way another plugin does, by reflection, and logs what
+# each call returned on one line. @ROLE@, @ROLE_UPPER@, @UID@ and @MARK@ are filled in by user_roles.
+USER_ROLES_SCRIPT = r"""var out = [];
+function put(key, value) {
+    out.push(key + '=' + value);
+}
+function n(x) {
+    return java.lang.Integer.valueOf(String(x));
+}
+try {
+    var type = java.lang.Class.forName('com.diridium.rbac.UserRoles');
+    var INT = java.lang.Integer.TYPE;
+    var STR = java.lang.String;
+    var assign = type.getMethod('assign', INT, STR, STR);
+    var current = type.getMethod('currentRoleName', INT);
+    var plugin = 'rbac e2e caller';
+    put('ready', type.getMethod('isReady').invoke(null));
+    put('names_has_role', type.getMethod('roleNames').invoke(null).contains(@ROLE@));
+    put('admin', type.getMethod('adminRoleName').invoke(null));
+    put('current_before', current.invoke(null, n(@UID@)));
+    put('assign', assign.invoke(null, n(@UID@), @ROLE@, plugin));
+    put('assign_again', assign.invoke(null, n(@UID@), @ROLE@, plugin));
+    put('assign_missing', assign.invoke(null, n(@UID@), 'rbac e2e no such role', plugin));
+    put('assign_case', assign.invoke(null, n(@UID@), @ROLE_UPPER@, plugin));
+    put('current_after', current.invoke(null, n(@UID@)));
+    put('last_admin', assign.invoke(null, n(1), @ROLE@, plugin));
+    put('admin_after', current.invoke(null, n(1)));
+} catch (e) {
+    put('error', e);
+}
+logger.info(@MARK@ + ' ' + out.join(' || '));
+return;"""
+
+
+def user_roles(r, w):
+    """UserRoles, the supported way for another plugin to set a user's role, called from a channel deploy script the
+    way a plugin calls it: by reflection, on the engine, with no signed-in user. Each code assign returns, the role's
+    name compared exactly, the last admin kept on the admin role, one audit event naming the calling plugin, and the
+    user's cached permissions refreshed at once."""
+    a = w.api
+    role_name = "rbac e2e plugin role"
+    rid = b.create_role(a, role_name, ["viewDashboard", "viewChannels", "viewServerSettings"])
+    session = add_user(w, "pluginuser")
+    uid = w.ids["pluginuser"]
+    expect(r, "UserRoles: before, the user with no role is refused server settings", session, "GET",
+           "/server/settings", (403,))
+    admin_role = b.user_role(a, "1")
+    # admin_floor left two admins, admin and early-1. Moving early-1 off leaves admin as the last one.
+    b.assign_role(a, w.ids["early-1"], w.roles["viewer"])
+
+    cid, mark = str(uuid.uuid4()), "RBAC56E2E-" + uuid.uuid4().hex[:8]
+    channel = ET.fromstring(b.channel_xml(cid, "rbac e2e UserRoles " + cid[:8]))
+    script = USER_ROLES_SCRIPT
+    for key, value in (("@ROLE@", json.dumps(role_name)), ("@ROLE_UPPER@", json.dumps(role_name.upper())),
+                       ("@UID@", str(uid)), ("@MARK@", json.dumps(mark))):
+        script = script.replace(key, value)
+    channel.find("deployScript").text = script
+    status, text = a.request("POST", "/channels", ET.tostring(channel, encoding="unicode"), accept="application/json")
+    saved = status in (200, 201) and "true" in text
+    results = {}
+    if saved:
+        status, text = b.deploy_channel(a, cid)
+        r.check("UserRoles: the channel that calls it deploys", status in (200, 204), f"HTTP {status}: {text[:200]}")
+        for _ in range(30):
+            lines = [line for line in w.engine.log().splitlines() if mark + " " in line]
+            if lines:
+                results = dict(part.split("=", 1) for part in lines[-1].split(mark + " ", 1)[1].split(" || "))
+                break
+            time.sleep(1)
+    r.check("UserRoles: the deploy script ran and reported", saved and results and "error" not in results,
+            f"saved={saved} results={results}")
+    wanted = {"ready": "true", "names_has_role": "true", "admin": admin_role["name"], "current_before": "null",
+              "assign": "ASSIGNED", "assign_again": "ALREADY_ASSIGNED", "assign_missing": "NO_SUCH_ROLE",
+              "assign_case": "NO_SUCH_ROLE", "current_after": role_name, "last_admin": "LAST_ADMIN",
+              "admin_after": admin_role["name"]}
+    labels = {"ready": "isReady is true", "names_has_role": "roleNames lists the role",
+              "admin": "adminRoleName is the admin role", "current_before": "currentRoleName is null with no role",
+              "assign": "assign gives the role", "assign_again": "assigning it again changes nothing",
+              "assign_missing": "a name no role has is NO_SUCH_ROLE",
+              "assign_case": "the name in other letter case is NO_SUCH_ROLE",
+              "current_after": "currentRoleName is the new role",
+              "last_admin": "moving the last admin off is LAST_ADMIN",
+              "admin_after": "and the last admin keeps the admin role"}
+    for key, value in wanted.items():
+        r.check("UserRoles: " + labels[key], results.get(key) == value, f"got {results.get(key)!r}")
+    r.check("UserRoles: the user holds the role over REST too", (b.user_role(a, uid) or {}).get("id") == rid)
+    expect(r, "UserRoles: right after, the same session is allowed server settings", session, "GET",
+           "/server/settings", (200,))
+    events = [e for e in b.plugin_events(a, "rbac e2e caller") if e.get("Assigned by plugin") == "rbac e2e caller"]
+    r.check("UserRoles: one audit event, naming the user, the role and the plugin",
+            len(events) == 1 and events[0].get("User ID") == str(uid)
+            and events[0].get("Username") == "rbac-e2e-pluginuser" and events[0].get("Role") == role_name
+            and events[0].get("Action") == "Assigned", f"{events}")
+
+    undeployed = b.undeploy_channel(a, cid)[0] if saved else None
+    deleted = b.delete_channel(a, cid)[0] if saved else None
+    restored, _ = b.assign_role(a, w.ids["early-1"], admin_role["id"])
+    unassigned, _ = b.remove_role(a, uid)
+    gone, _ = b.delete_role(a, rid)
+    r.check("UserRoles: its channel, role and assignments are put back",
+            all(s in (200, 204) for s in (undeployed, deleted, restored, unassigned, gone)),
+            f"undeploy {undeployed}, delete channel {deleted}, early-1 admin again {restored}, "
+            f"unassign {unassigned}, delete role {gone}")
 
 
 def user_preferences(r, w):
