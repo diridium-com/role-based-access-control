@@ -19,6 +19,10 @@ import transfer_checks as tk
 from oie import Api
 
 PASSWORD = "Rbac-e2e-" + b.new_id()[:12] + "!"
+# The schema version each release in upgrade-sources.txt leaves behind, and the latest one. A release added there
+# without an entry here fails the upgrade's schema-step check.
+SCHEMA_LEFT_BY = {"1.1.2": 2, "1.1.3": 2, "1.1.4": 2, "1.2.0": 2, "1.3.0": 4}
+LATEST_SCHEMA = 4
 # rbac writes these at WARN on purpose: every refusal, the blocked deletion of the last admin user, the made-up grant
 # the unregistered-grant check gives a role, and, on an engine that doesn't label them, the operations the label checks
 # call as a role without the label's permission.
@@ -333,16 +337,18 @@ def upgrade(r, engine, db, dbname, new_zip, old_zip, upgrade_engine=None, **_):
             got = b.user_role(api, uid)
             r.check(f"{name} holds the admin role again", admin_role and got and got["id"] == admin_role["id"], str(got))
     else:
-        # Releases before schema step v3 left SQL Server's text columns VARCHAR; every release before v4 lacks the
-        # restricted column, which v4 adds and sets for the roles that have channel rows.
+        # The upgrade runs every schema step after the one the old release left: v3 converts SQL Server's text columns
+        # to NVARCHAR (on SQL Server only), and v4 adds the restricted column and sets it for the roles that have
+        # channel rows. Releases up to 1.2.0 left version 2; 1.3.0 left 4, so upgrading from it runs none.
         steps = re.findall(r"Applying RBAC schema (v\d)", after)
-        want = ["v3", "v4"] if db.server == "sqlserver" else ["v4"]
+        left = SCHEMA_LEFT_BY.get(old_version, 0)
+        want = [f"v{n}" for n in range(left + 1, LATEST_SCHEMA + 1) if n != 3 or db.server == "sqlserver"]
         r.check(f"the upgrade ran schema steps {want}", steps == want, f"ran {steps}")
         now = b.roles(api)
         others = {rid: role for rid, role in snapshot.items() if not role["isAdmin"]}
         r.check("every non-admin role is kept as it was", {rid: now.get(rid) for rid in others} == others,
                 f"{others} -> {now}")
-        r.check("v4 set the restricted flag for the role with channel rows and not for the others",
+        r.check("the role with channel rows is restricted and the others aren't",
                 now.get(rid, {}).get("restricted") is True
                 and all(role["restricted"] is False for rid2, role in now.items() if rid2 != rid), str(now))
         old_admin = next(role for role in snapshot.values() if role["isAdmin"])

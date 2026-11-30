@@ -6,7 +6,9 @@
 # 1.1.3: built for OIE 4.6.0, the Oracle fix.
 # 1.1.4: the last release for OIE 4.6.0.
 # 1.2.0: the first release for OIE 4.7.0.
+# 1.3.0: role export and import, and a restricted role that can have no channel (schema version 4).
 1.1.2 59bd1e9729c7badb193bbb9ecc4765870b37561ae7ea106c7e72cd3072e2f7ba https://github.com/diridium-com/role-based-access-control/releases/download/v1.1.2/rbac-1.1.2.zip
 1.1.3 d77e894fa93117609bb72baf73cf62fb3ea5fc31943e417d7280e440580aad57 https://github.com/diridium-com/role-based-access-control/releases/download/v1.1.3/rbac-1.1.3.zip
 1.1.4 7e3ce2a9c55c399b4f7db04e73a4b5d4d8dab8f9f9522d3d44c2ae0ed1d7749d https://github.com/diridium-com/role-based-access-control/releases/download/v1.1.4/rbac-1.1.4.zip
 1.2.0 b622861432b16739bd2c9b94e30ba529ecf6c343addbe91ed57cfe53646f3488 https://github.com/diridium-com/role-based-access-control/releases/download/v1.2.0/rbac-1.2.0.zip
+1.3.0 f540cc77ebfadda88147f07fce412caff41abf30ad302ddca61f0b3f422d0cfd https://github.com/diridium-com/role-based-access-control/releases/download/v1.3.0/rbac-1.3.0.zip
