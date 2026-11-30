@@ -32,8 +32,11 @@ import org.junit.jupiter.api.Test;
  * <p>The lookups mirror the callers' own: classes by name string (so a class
  * rename fails here), methods through {@link Class#getMethod} (so they must
  * stay public), with exact parameter and return types. If one of these has to
- * change, coordinate with the callers first, then update this test. Issue #56
- * tracks a supported API to replace these calls.
+ * change, coordinate with the callers first, then update this test.
+ *
+ * <p>These outside calls are deprecated: {@link UserRoles} is the supported way
+ * (pinned by {@code UserRolesContractTest}). This test is deleted in the release
+ * the release notes name as the end of support for the outside calls.</p>
  */
 class ReflectionCallerContractTest {
 

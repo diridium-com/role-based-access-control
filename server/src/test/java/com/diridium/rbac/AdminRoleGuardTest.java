@@ -4,6 +4,7 @@
 package com.diridium.rbac;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -237,6 +238,24 @@ class AdminRoleGuardTest {
     void validateUserRoleAssignment_noAdminRoleExists_passes() throws Exception {
         when(repo.getAdminRoleId()).thenReturn(null);
         guard.validateUserRoleAssignment(1, OTHER_ROLE_ID);
+    }
+
+    // ========== leavesNoAdmin (UserRoles asks it instead of catching the 400) ==========
+
+    @Test
+    void leavesNoAdmin_onlyForTheLastAdminMovingToAnotherRole() {
+        when(repo.getAdminRoleId()).thenReturn(ADMIN_ROLE_ID);
+        when(repo.getUserRoleId(1)).thenReturn(ADMIN_ROLE_ID);
+        when(repo.getUserRoleId(2)).thenReturn(OTHER_ROLE_ID);
+        when(repo.countUsersByRoleId(ADMIN_ROLE_ID)).thenReturn(1);
+        assertTrue(guard.leavesNoAdmin(1, OTHER_ROLE_ID), "the last admin moving off");
+        assertFalse(guard.leavesNoAdmin(1, ADMIN_ROLE_ID), "staying an admin");
+        assertFalse(guard.leavesNoAdmin(2, 100), "not an admin");
+        assertFalse(guard.leavesNoAdmin(99, OTHER_ROLE_ID), "no role before");
+        when(repo.countUsersByRoleId(ADMIN_ROLE_ID)).thenReturn(2);
+        assertFalse(guard.leavesNoAdmin(1, OTHER_ROLE_ID), "another admin left");
+        when(repo.getAdminRoleId()).thenReturn(null);
+        assertFalse(guard.leavesNoAdmin(1, OTHER_ROLE_ID), "no admin role");
     }
 
     // ========== Helpers ==========

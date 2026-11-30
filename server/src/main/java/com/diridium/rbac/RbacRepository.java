@@ -36,8 +36,13 @@ import com.mirth.connect.server.util.SqlConfig;
  * {@link #getUserRoleId(int)}, {@link #getAdminRoleId()},
  * {@link #countUsersByRoleId(int)} and {@link #assignUserRole(int, int)}.
  * Renaming the class or changing those signatures breaks them without breaking
- * this build; {@code ReflectionCallerContractTest} pins them. Issue #56 tracks a
- * supported API to replace these calls.</p>
+ * this build; {@code ReflectionCallerContractTest} pins them.</p>
+ *
+ * <p>Those outside calls are deprecated: {@link UserRoles} is the supported way for
+ * another plugin to set a user's role, with the last-admin rule, an audit event and
+ * the cache refresh these calls skip. The pins stay until a later release, named in
+ * the release notes, ends support for the outside calls. rbac keeps using the
+ * methods itself.</p>
  */
 public class RbacRepository {
 
@@ -79,6 +84,11 @@ public class RbacRepository {
         if (instance == null) {
             throw new IllegalStateException("RbacRepository not initialized, call init() first");
         }
+        return instance;
+    }
+
+    /** The started repository, or {@code null} before {@link #init(java.util.List)} or after {@link #close()}. */
+    static RbacRepository instanceIfStarted() {
         return instance;
     }
 

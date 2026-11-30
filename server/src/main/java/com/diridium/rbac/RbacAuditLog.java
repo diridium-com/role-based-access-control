@@ -153,6 +153,24 @@ class RbacAuditLog {
         dispatch(attributes);
     }
 
+    /**
+     * Dispatches an audit event for a role another plugin gave a user through {@link UserRoles}.
+     *
+     * @param userId       the engine user id whose role changed
+     * @param username     the user's name; null is recorded as {@code "(unknown)"}
+     * @param roleName     the role the user now holds
+     * @param callerPlugin the name the calling plugin gave; null or blank is recorded as {@code "(not given)"}
+     */
+    void pluginAssignment(int userId, String username, String roleName, String callerPlugin) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("User ID", String.valueOf(userId));
+        attributes.put("Username", username != null ? username : "(unknown)");
+        attributes.put("Role", roleName);
+        attributes.put("Assigned by plugin", callerPlugin != null && !callerPlugin.isBlank() ? callerPlugin : "(not given)");
+        attributes.put("Action", "Assigned");
+        dispatch(attributes);
+    }
+
     private void dispatch(Map<String, String> attributes) {
         eventController.dispatchEvent(new ServerEvent(
                 serverId, RbacServletInterface.PLUGIN_NAME, Level.INFORMATION, Outcome.SUCCESS, attributes));

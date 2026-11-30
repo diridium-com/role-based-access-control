@@ -80,6 +80,27 @@ class RbacAuditLogTest {
     }
 
     @Test
+    void pluginAssignment_namesTheUser_theRole_andThePlugin() {
+        auditLog.pluginAssignment(12, "jdoe", "Billing", "OIDC Authentication");
+
+        Map<String, String> attrs = capture().getAttributes();
+        assertEquals("12", attrs.get("User ID"));
+        assertEquals("jdoe", attrs.get("Username"));
+        assertEquals("Billing", attrs.get("Role"));
+        assertEquals("OIDC Authentication", attrs.get("Assigned by plugin"));
+        assertEquals("Assigned", attrs.get("Action"));
+    }
+
+    @Test
+    void pluginAssignment_withoutAPluginName_orUsername_saysSo() {
+        auditLog.pluginAssignment(12, null, "Billing", " ");
+
+        Map<String, String> attrs = capture().getAttributes();
+        assertEquals("(unknown)", attrs.get("Username"));
+        assertEquals("(not given)", attrs.get("Assigned by plugin"));
+    }
+
+    @Test
     void role_actionUpdated() {
         auditLog.role("Updated", "MyRole");
         assertEquals("Updated", capture().getAttributes().get("Action"));
