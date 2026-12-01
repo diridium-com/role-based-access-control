@@ -43,6 +43,13 @@ class RbacServletInterfacePermissionsTest {
     }
 
     @Test
+    void orphanedPermissionCalls_areGatedByViewAndManage_andOnlyTheRemovalAudited() throws Exception {
+        // RbacAuthorizationController refuses both to anyone without the admin role (ADMIN_ONLY_OPERATIONS).
+        assertPermission("getUnregisteredGrants", RbacServletInterface.PERMISSION_VIEW, false);
+        assertPermission("removeUnregisteredGrants", RbacServletInterface.PERMISSION_MANAGE, true);
+    }
+
+    @Test
     void exportAndImport_areGatedByViewAndManage_andAudited() throws Exception {
         // RbacAuthorizationController refuses both to anyone without the admin role (ADMIN_ONLY_OPERATIONS).
         assertPermission("exportRoles", RbacServletInterface.PERMISSION_VIEW, true);

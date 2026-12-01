@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 
 /**
  * What {@link UserRoles} does once rbac has started, with its collaborators passed in so it can be tested
@@ -19,6 +20,7 @@ class UserRolesService {
     private final RbacAuditLog auditLog;
     private final IntConsumer userCacheInvalidator;
     private final IntFunction<String> usernameOf;
+    private final IntPredicate userExists;
 
     /**
      * @param repo                 persistence layer
@@ -26,22 +28,20 @@ class UserRolesService {
      * @param auditLog             records the change
      * @param userCacheInvalidator drops one user's cached permissions
      * @param usernameOf           the engine's name for a user id, for the audit event
+     * @param userExists           whether the engine has a user with that id
      */
     UserRolesService(RbacRepository repo, AdminRoleGuard adminGuard, RbacAuditLog auditLog,
-            IntConsumer userCacheInvalidator, IntFunction<String> usernameOf) {
+            IntConsumer userCacheInvalidator, IntFunction<String> usernameOf, IntPredicate userExists) {
         this.repo = repo;
         this.adminGuard = adminGuard;
         this.auditLog = auditLog;
         this.userCacheInvalidator = userCacheInvalidator;
         this.usernameOf = usernameOf;
+        this.userExists = userExists;
     }
 
     List<String> roleNames() {
-        List<String> names = new ArrayList<>();
-        for (Role role : repo.getAllRoles()) {
-            names.add(role.getName());
-        }
-        return names;
+        return new ArrayList<>(repo.getAllRoleNames());
     }
 
     String adminRoleName() {
@@ -53,6 +53,10 @@ class UserRolesService {
     }
 
     String assign(int userId, String roleName, String callerPlugin) {
+        // A wrong id would be assigned and inherited by a user the engine creates later with that id.
+        if (!userExists.test(userId)) {
+            throw new IllegalArgumentException("No engine user has the id " + userId);
+        }
         // The name lookup only reads, so it runs before the lock: a burst of sign-ins then holds the lock only for
         // the user's current role, the last-admin check and the write. A role deleted in between makes the write
         // fail on the foreign key to rbac_role, which throws.

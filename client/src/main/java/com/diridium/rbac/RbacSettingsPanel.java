@@ -193,7 +193,7 @@ public class RbacSettingsPanel extends AbstractSettingsPanel {
                 private Set<String> permissions;
                 private Map<String, String> channelMap;
                 private Map<String, String> extensionGroups;
-                private ClientException error;
+                private Exception error;
 
                 @Override
                 protected Void doInBackground() {
@@ -211,7 +211,7 @@ public class RbacSettingsPanel extends AbstractSettingsPanel {
                         } catch (ClientException ignore) {
                             extensionGroups = new LinkedHashMap<>();
                         }
-                    } catch (ClientException e) {
+                    } catch (ClientException | RuntimeException e) {
                         error = e;
                     }
                     return null;
@@ -414,13 +414,13 @@ public class RbacSettingsPanel extends AbstractSettingsPanel {
      */
     void runMutation(MutationCall call) {
         new SwingWorker<Void, Void>() {
-            private ClientException error;
+            private Exception error;
 
             @Override
             protected Void doInBackground() {
                 try {
                     call.run();
-                } catch (ClientException e) {
+                } catch (ClientException | RuntimeException e) {
                     error = e;
                 }
                 return null;
@@ -428,6 +428,12 @@ public class RbacSettingsPanel extends AbstractSettingsPanel {
 
             @Override
             protected void done() {
+                if (error instanceof ClientException) {
+                    // A refusal (the last admin, the admin role's permissions, a name another role has) shows the
+                    // server's message, as the import dialog does; the engine's general error dialog hides it.
+                    RoleTransferActions.report(parent, parent, (ClientException) error);
+                    return;
+                }
                 if (error != null) {
                     parent.alertThrowable(parent, error);
                     return;

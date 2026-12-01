@@ -13,7 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-    nameRefused, descriptionRefused, editorRefusal, MSG_NAME_CHARACTERS, MSG_DESCRIPTION_CHARACTERS
+    nameRefused, descriptionRefused, editorRefusal, MSG_NAME_CHARACTERS, MSG_DESCRIPTION_CHARACTERS, javaTrim, savedText
 } from './rbac-core.js';
 
 const BELL = String.fromCharCode(7);
@@ -57,3 +57,19 @@ test('editorRefusal checks only a new or changed name or description', () => {
     assert.equal(editorRefusal('Lab', 'd' + BELL, 'Lab', 'd' + BELL), null, 'an existing description is kept');
     assert.equal(editorRefusal(null, null, 'Lab', 'first\nsecond'), null);
 });
+
+test("javaTrim strips what Java's trim() strips: characters up to a space, nothing above it", () => {
+    const nbsp = String.fromCharCode(0xa0), ls = String.fromCharCode(0x2028);
+    assert.equal(javaTrim(' ' + BELL + 'Lab\t\n'), 'Lab');
+    assert.equal(javaTrim('Lab' + nbsp), 'Lab' + nbsp, 'a no-break space stays, as in Swing');
+    assert.equal(javaTrim(ls + 'Lab'), ls + 'Lab');
+    assert.equal(javaTrim(null), '');
+});
+
+test('savedText keeps the stored value of an unedited field and trims an edited one', () => {
+    assert.equal(savedText('first\nsecond', 'first\nsecond'), 'first\nsecond', 'unedited: kept as stored');
+    assert.equal(savedText(' Lab ', ' Lab '), ' Lab ', 'even its spaces');
+    assert.equal(savedText('Lab', ' Lab2 '), 'Lab2');
+    assert.equal(savedText(null, ' New '), 'New', 'a new role');
+});
+

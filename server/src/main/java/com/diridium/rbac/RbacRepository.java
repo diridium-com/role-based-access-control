@@ -129,6 +129,24 @@ public class RbacRepository {
     }
 
     /**
+     * @return every role's name, in id order, without loading permissions and channels
+     * @throws RbacRepositoryException on persistence failure
+     */
+    List<String> getAllRoleNames() {
+        try {
+            List<Map<String, Object>> rows = SqlConfig.getInstance().getSqlSessionManager().selectList(stmt("getAllRoles"));
+            List<String> names = new ArrayList<>();
+            for (Map<String, Object> row : rows) {
+                names.add((String) row.get("name"));
+            }
+            return names;
+        } catch (Exception e) {
+            log.error("Failed to get the role names", e);
+            throw new RbacRepositoryException(e);
+        }
+    }
+
+    /**
      * Fetches one role by its database id.
      *
      * @param roleId database id to look up

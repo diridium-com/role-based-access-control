@@ -20,6 +20,7 @@ const DESCRIPTION_CHARACTERS = "A role description can't contain control charact
 const KEEPS_ONE = 'This role keeps 1 channel this list does not show.';
 const ADMIN_EVERY = 'The admin role has every permission, including those of plugins installed later.';
 const NONE_ROLE = { ...READ_ONLY_ROLE, id: 5, name: 'Sees None', restricted: true, channelIds: null };
+const TWO_LINES = { ...READ_ONLY_ROLE, id: 8, name: 'Two Lines', description: 'line one\nline two' };
 const SOME_ROLE = { ...READ_ONLY_ROLE, id: 6, name: 'Sees Some', restricted: true, channelIds: { string: 'c-started' } };
 const UNKNOWN_ID_ROLE = {
     ...READ_ONLY_ROLE, id: 7, name: 'Sees Unknown', restricted: true, channelIds: { string: ['c-started', 'c-not-here'] }
@@ -39,7 +40,7 @@ function watchWrites(page) {
 
 async function openPanel(page) {
     await mockEngineWithRbac(page, {
-        ...rbacFixtures({ roles: [ADMIN_ROLE, READ_ONLY_ROLE, NONE_ROLE, SOME_ROLE, UNKNOWN_ID_ROLE] }),
+        ...rbacFixtures({ roles: [ADMIN_ROLE, READ_ONLY_ROLE, NONE_ROLE, SOME_ROLE, UNKNOWN_ID_ROLE, TWO_LINES] }),
         'POST /extensions/rbac/roles': { 'com.diridium.rbac.Role': NONE_ROLE },
         'PUT /extensions/rbac/roles/*': { 'com.diridium.rbac.Role': NONE_ROLE }
     });
@@ -111,6 +112,17 @@ test.describe('role editor: characters the server refuses', () => {
         await expect(page.locator('.rbac-overlay')).toHaveCount(1);
         await expect(editor.locator('input[type=text]').first()).toHaveValue('Lab\tX');
         expect(writes).toEqual([]);
+    });
+
+    test("an unedited description with a line break is saved as stored, though the field can't show it", async ({ page }) => {
+        const writes = watchWrites(page);
+        await openPanel(page);
+        const editor = await editRole(page, 'Two Lines');
+        await editor.locator('input[type=text]').first().fill('Two Lines Renamed');
+        await editor.getByRole('button', { name: 'Apply' }).click();
+        await expect.poll(() => writes.length).toBe(1);
+        expect(writes[0][1]).toContain('<name>Two Lines Renamed</name>');
+        expect(writes[0][1]).toContain('<description>line one\nline two</description>');
     });
 
     test('a bell in a changed description shows the message, keeps the editor open, and sends nothing', async ({ page }) => {

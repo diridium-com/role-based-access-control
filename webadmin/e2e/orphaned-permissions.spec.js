@@ -31,6 +31,10 @@ const task = (page, name) => page.getByRole('button', { name, exact: true });
 // lists: what each GET of the list answers, in turn (the last one repeats).
 async function openPanel(page, { lists = [LIST], userRole = ADMIN_ROLE } = {}) {
     const removals = [];
+    let roleListLoads = 0;
+    page.on('request', (req) => {
+        if (req.method() === 'GET' && new URL(req.url()).pathname === '/api/extensions/rbac/roles') roleListLoads++;
+    });
     let reads = 0;
     await mockEngineWithRbac(page, {
         ...rbacFixtures({ userRole }),
@@ -40,7 +44,7 @@ async function openPanel(page, { lists = [LIST], userRole = ADMIN_ROLE } = {}) {
     await page.goto('/settings');
     await page.getByRole('tab', { name: 'Role-Based Access Control', exact: true }).click();
     await expect(task(page, 'Refresh')).toBeVisible();
-    return removals;
+    return { removals, roleListLoads: () => roleListLoads };
 }
 
 test.describe('the Orphaned Permissions task', () => {
@@ -61,7 +65,9 @@ test.describe('the Orphaned Permissions task', () => {
     });
 
     test('Remove Selected asks, sends only the ticked grant, and shows the list again', async ({ page }) => {
-        const removals = await openPanel(page, { lists: [LIST, NONE] });
+        const { removals, roleListLoads } = await openPanel(page, { lists: [LIST, NONE] });
+        await page.waitForLoadState('networkidle'); // the panel's own loads are done
+        const loads = roleListLoads();
         await task(page, 'Orphaned Permissions').click();
         const dialog = page.locator('.rbac-overlay');
         await dialog.getByRole('checkbox', { name: 'Lab: Old Perm' }).check();
@@ -71,10 +77,12 @@ test.describe('the Orphaned Permissions task', () => {
         await expect(dialog.getByText(EMPTY)).toBeVisible();
         expect(removals).toEqual(['<' + GRANTS_FQCN + '><grants><' + GRANT_FQCN + '><roleId>3</roleId>'
             + '<permission>Old Perm</permission></' + GRANT_FQCN + '></grants></' + GRANTS_FQCN + '>']);
+        // The panel reads its roles again, or the next edit from the old list would write the grant back.
+        await expect.poll(roleListLoads).toBe(loads + 1);
     });
 
     test('Remove All asks with the counts, and Cancel sends nothing', async ({ page }) => {
-        const removals = await openPanel(page);
+        const { removals } = await openPanel(page);
         await task(page, 'Orphaned Permissions').click();
         await page.locator('.rbac-overlay').getByRole('button', { name: 'Remove All' }).click();
         await expect(page.getByText('Remove 3 orphaned permissions from 2 roles?')).toBeVisible();

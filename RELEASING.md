@@ -20,6 +20,8 @@ When the engine version the plugin is built for (`plugin.supported.mc.versions` 
 
 ## 2. Tag
 
+Tag a commit on `main` whose Build workflow has passed on the push to `main`. The release job refuses a tag without one.
+
 ```bash
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```

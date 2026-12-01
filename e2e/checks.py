@@ -5,6 +5,7 @@
 admin's session, the test users' sessions and ids, the roles and the channels the scenario made."""
 
 import json
+import re
 import time
 import types
 import uuid
@@ -52,12 +53,16 @@ def add_user(w, key, role_key=None, uid=None):
     return session
 
 
+# The latest schema version rbac's migrator writes. scenarios.py uses it too.
+LATEST_SCHEMA = 4
+
 # ---------- first install: seeding
 
 def seeding(r, w, db, dbname, early_users):
     """The tables, the schema version, and the admin role with every user that existed before the install."""
     log = w.engine.log()
-    for step in ("Applying RBAC schema v1", "Applying RBAC schema v2", "Applying RBAC schema v4"):
+    # v3 converts SQL Server's text columns of an older install; a fresh install's tables are created converted.
+    for step in [f"Applying RBAC schema v{n}" for n in range(1, LATEST_SCHEMA + 1) if n != 3]:
         r.check(f"mirth.log: {step}", step in log)
     tables = db.plugin_table_count(dbname)
     if tables is None:
@@ -65,7 +70,7 @@ def seeding(r, w, db, dbname, early_users):
     else:
         r.check("rbac's four tables exist", tables == 4, f"found {tables}")
         version = db.schema_version(dbname)
-        r.check("schema_version is 4 in CONFIGURATION", version == 4, f"found {version}")
+        r.check(f"schema_version is {LATEST_SCHEMA} in CONFIGURATION", version == LATEST_SCHEMA, f"found {version}")
     admin_role = b.admin_role(w.api)
     r.check("exactly one role carries the admin flag", admin_role is not None, str(b.roles(w.api)))
     if admin_role is None:
@@ -86,26 +91,23 @@ def role_crud(r, w):
     schema v3 (issue #34)."""
     a, chans = w.api, w.channels
 
-    def name_check(label, ok, detail):
-        r.check(label, ok, detail)
-
     name = "e2e Rôle ünïcödé 角色"
     perms = {"viewChannels", "viewDashboard", "viewMessages", "viewAlerts", "View Roles"}
     rid = b.create_role(a, name, sorted(perms), [chans["A"], chans["B"]])
     got = b.roles(a).get(rid) or {}
     r.check("a created role reads back with its permissions and channels",
             got.get("permissions") == perms and got.get("channelIds") == {chans["A"], chans["B"]}, str(got))
-    name_check("a created role reads back with its name, characters outside Latin-1 included",
+    r.check("a created role reads back with its name, characters outside Latin-1 included",
                got.get("name") == name, repr(got.get("name")))
     status, _ = b.post_role(a, b.role_xml(name, ["viewChannels"]))
-    name_check("a second role with the same name is refused (409)", status == 409, f"HTTP {status} {a.reason}")
+    r.check("a second role with the same name is refused (409)", status == 409, f"HTTP {status} {a.reason}")
     new_perms = {"viewChannels", "manageChannels"}
     status, text = b.put_role(a, rid, b.role_xml(name + " 2", sorted(new_perms), [chans["A"]], description="changed"))
     got = b.roles(a).get(rid) or {}
     r.check("an update changes the description, permissions and channels",
             status in (200, 204) and got.get("description") == "changed" and got.get("permissions") == new_perms
             and got.get("channelIds") == {chans["A"]}, f"HTTP {status}: {got}")
-    name_check("an update changes the name", got.get("name") == name + " 2", repr(got.get("name")))
+    r.check("an update changes the name", got.get("name") == name + " 2", repr(got.get("name")))
     status, _ = b.delete_role(a, rid)
     r.check("a role can be deleted", status in (200, 204) and rid not in b.roles(a), f"HTTP {status}")
 
@@ -332,6 +334,12 @@ def labelled_operations(r, w):
     connector call and getProperty must be both one or both the other: a mix means rbac read the core labels but
     not the connector ones (or the reverse). A note says which the engine is. Calls a role is allowed in both cases
     are plain checks. A user's preferences are checked in user_preferences: rbac decides those itself."""
+    log = w.engine.log()
+    counts = [int(n) for n in re.findall(r"Read (\d+) permission labels from the extensions' registered servlet", log)]
+    r.check("the label reader read the extensions' labels at startup (OIE 4.7.0's bundled plugins have 11)",
+            bool(counts) and counts[-1] > 0, f"counts logged: {counts}")
+    r.check("no extension's labels failed to read", "could not read the permission labels" not in log.lower(),
+            "see mirth.log")
     viewer, editor, every, norole = (w.users[k] for k in ("viewer", "channel-a", "every-permission", "no-role"))
     test_write = ("POST", "/connectors/doc/_testWrite", w.engine.home)
     test_query = {"channelId": w.channels["A"], "channelName": "rbac e2e A"}
@@ -514,8 +522,13 @@ def user_roles(r, w):
     expect(r, "UserRoles: before, the user with no role is refused server settings", session, "GET",
            "/server/settings", (403,))
     admin_role = b.user_role(a, "1")
-    # admin_floor left two admins, admin and early-1. Moving early-1 off leaves admin as the last one.
-    b.assign_role(a, w.ids["early-1"], w.roles["viewer"])
+    # Leave admin as the last user holding the admin role, so the script's assign(1, ...) meets the last-admin rule;
+    # the others are put back afterwards.
+    others = [uid for uid in sorted(set(w.ids.values()) - {"1"})
+              if (b.user_role(a, uid) or {}).get("id") == admin_role["id"]]
+    moved = [b.assign_role(a, uid, w.roles["viewer"])[0] for uid in others]
+    r.check("UserRoles: every other admin moved off for the last-admin case", all(s in (200, 204) for s in moved),
+            f"other admins {others}, HTTP {moved}")
 
     cid, mark = str(uuid.uuid4()), "RBAC56E2E-" + uuid.uuid4().hex[:8]
     channel = ET.fromstring(b.channel_xml(cid, "rbac e2e UserRoles " + cid[:8]))
@@ -563,12 +576,12 @@ def user_roles(r, w):
 
     undeployed = b.undeploy_channel(a, cid)[0] if saved else None
     deleted = b.delete_channel(a, cid)[0] if saved else None
-    restored, _ = b.assign_role(a, w.ids["early-1"], admin_role["id"])
+    restored = [b.assign_role(a, uid, admin_role["id"])[0] for uid in others]
     unassigned, _ = b.remove_role(a, uid)
     gone, _ = b.delete_role(a, rid)
     r.check("UserRoles: its channel, role and assignments are put back",
-            all(s in (200, 204) for s in (undeployed, deleted, restored, unassigned, gone)),
-            f"undeploy {undeployed}, delete channel {deleted}, early-1 admin again {restored}, "
+            all(s in (200, 204) for s in (undeployed, deleted, unassigned, gone, *restored)),
+            f"undeploy {undeployed}, delete channel {deleted}, admins back {restored}, "
             f"unassign {unassigned}, delete role {gone}")
 
 
@@ -591,9 +604,21 @@ def user_preferences(r, w):
            f"/users/{admin_id}/preferences/rbac-e2e", (403,), missing("manageUsers"), body="other",
            content_type="text/plain")
     status, text = w.api.request("GET", f"/users/{admin_id}/preferences/rbac-e2e", accept="text/plain")
-    r.check("preferences: the refused write changed nothing", text.strip() != "other", f"HTTP {status}: {text[:100]}")
+    r.check("preferences: the refused write changed nothing", status in (200, 204) and text.strip() != "other",
+            f"HTTP {status}: {text[:100]}")
     expect(r, "preferences: manageUsers reads another user's preferences", every, "GET",
            f"/users/{admin_id}/preferences", (200,))
+    # The other two preference calls: all of a user's preferences at once (the body sent back as read), and the
+    # login notification's acknowledgement.
+    status, mine = viewer.request("GET", f"/users/{own}/preferences")
+    expect(r, "preferences: read-only writes its own preferences at once", viewer, "PUT", f"/users/{own}/preferences",
+           (200, 204), body=mine)
+    expect(r, "preferences: read-only is refused writing another user's preferences at once", viewer, "PUT",
+           f"/users/{admin_id}/preferences", (403,), missing("manageUsers"), body=mine)
+    expect(r, "preferences: read-only acknowledges its own login notification", viewer, "POST",
+           f"/users/{own}/notificationAcknowledged", (200, 204))
+    expect(r, "preferences: read-only is refused acknowledging another user's", viewer, "POST",
+           f"/users/{admin_id}/notificationAcknowledged", (403,), missing("manageUsers"))
 
 
 def unknown_operations(r, engine):

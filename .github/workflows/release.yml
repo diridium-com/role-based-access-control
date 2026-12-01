@@ -174,6 +174,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write    # create or update the draft release
       actions: read      # download the build job's artifact
@@ -186,7 +187,7 @@ jobs:
       # push to main, not on the tag. A tag on a commit whose Build failed, or never ran, gets no draft.
       - name: Require a green Build run on the tagged commit
         run: |
-          n="$(gh api "repos/${GH_REPO}/actions/workflows/build.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=1" -q .total_count)"
+          n="$(gh api "repos/${GH_REPO}/actions/workflows/build.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=success&per_page=1" -q .total_count)"
           if [ "$n" -lt 1 ]; then
             echo "::error::No successful Build run for ${GITHUB_SHA}. Merge it to main, wait for Build, then tag."
             exit 1

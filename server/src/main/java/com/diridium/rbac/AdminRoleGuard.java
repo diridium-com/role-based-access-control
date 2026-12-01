@@ -49,7 +49,8 @@ import com.mirth.connect.client.core.api.MirthApiException;
  * gives user 1 the admin role back only when user 1 has no role at all. The
  * lock covers one engine, not engines sharing one database. Outside plugins
  * that still call {@link RbacRepository#assignUserRole} directly don't take
- * it.</p>
+ * it, and neither does a user delete: the engine deletes the user after
+ * rbac's last-admin check allows it.</p>
  *
  * <p>Validation failures throw {@link MirthApiException} with
  * {@link Status#BAD_REQUEST} so the admin UI can surface a clean error code

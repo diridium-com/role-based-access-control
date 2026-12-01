@@ -110,6 +110,13 @@ final class RoleImportPlanner {
                 throw new Refusal(RoleService.UNSAFE_CHARACTERS + " The file's role '"
                         + NameCharacters.forLog(fileRole.name()) + "' has one in its name.");
             }
+            // A new or changed description gets the rule a REST save applies; one a role already has is left alone,
+            // and the admin role is never changed.
+            if (NameCharacters.isRefusedInDescription(fileRole.description()) && (existing == null
+                    || (!existing.isAdmin() && !Objects.equals(existing.getDescription(), fileRole.description())))) {
+                throw new Refusal(RoleService.UNSAFE_DESCRIPTION + " The file's role '"
+                        + NameCharacters.forLog(fileRole.name()) + "' has one in its description.");
+            }
             if (existing != null) {
                 Integer earlier = fileIndexByExistingId.put(existingId, index);
                 if (earlier != null) {

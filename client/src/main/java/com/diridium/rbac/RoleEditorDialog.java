@@ -65,6 +65,9 @@ public class RoleEditorDialog extends JDialog {
 
     private JTextField nameField;
     private JTextField descriptionField;
+    // What the fields showed right after loading, to tell an unedited field from an edited one.
+    private String nameShownAtLoad = "";
+    private String descriptionShownAtLoad = "";
     private final Map<String, JCheckBox> permissionCheckboxes = new LinkedHashMap<>();
     private JRadioButton allChannelsRadio;
     private JRadioButton specificChannelsRadio;
@@ -365,9 +368,20 @@ public class RoleEditorDialog extends JDialog {
         add(bottomPanel, BorderLayout.SOUTH);
     }
 
+    /**
+     * The value the editor saves for its name or description: the stored value while the field still shows what it
+     * showed after loading, else the field trimmed. A JTextField shows a stored line break as a space, so saving what
+     * an unedited field shows would rename the role.
+     */
+    static String savedText(String stored, String shownAtLoad, String current) {
+        return stored != null && current.equals(shownAtLoad) ? stored : current.trim();
+    }
+
     private void populateFromRole(Role role) {
         nameField.setText(role.getName());
         descriptionField.setText(role.getDescription());
+        nameShownAtLoad = nameField.getText();
+        descriptionShownAtLoad = descriptionField.getText();
 
         // Disable renaming the admin role. Identify it by its flag, not its
         // name — the admin role can be renamed, so a name match is unreliable.
@@ -473,8 +487,11 @@ public class RoleEditorDialog extends JDialog {
     }
 
     private void save() {
-        String name = nameField.getText().trim();
-        if (name.isEmpty()) {
+        String storedName = existingRole != null ? existingRole.getName() : null;
+        String storedDescription = existingRole != null ? existingRole.getDescription() : null;
+        String name = savedText(storedName, nameShownAtLoad, nameField.getText());
+        String description = savedText(storedDescription, descriptionShownAtLoad, descriptionField.getText());
+        if (name.trim().isEmpty()) {
             JOptionPane.showMessageDialog(this, "Role name is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
             return;
         }
@@ -482,8 +499,7 @@ public class RoleEditorDialog extends JDialog {
         // The server refuses these characters in a new or changed name or description. Say so here and keep the
         // editor open: the panel's error dialog would show only "400 Bad Request", and the edits would be lost
         // (measured on OIE 4.7.0).
-        String refusal = NameCharacters.editorRefusal(existingRole != null ? existingRole.getName() : null,
-                existingRole != null ? existingRole.getDescription() : null, name, descriptionField.getText().trim());
+        String refusal = NameCharacters.editorRefusal(storedName, storedDescription, name, description);
         if (refusal != null) {
             JOptionPane.showMessageDialog(this, refusal, "Validation Error", JOptionPane.ERROR_MESSAGE);
             return;
@@ -542,7 +558,7 @@ public class RoleEditorDialog extends JDialog {
             built.setId(existingRole.getId());
         }
         built.setName(name);
-        built.setDescription(descriptionField.getText().trim());
+        built.setDescription(description);
         built.setRestricted(RoleChannelSelection.savedRestricted(existingRole, specificChannelsRadio.isSelected()));
         if (existingRole != null && existingRole.isAdmin()) {
             // Admin role: permission and channel controls are locked, so re-send the

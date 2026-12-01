@@ -116,11 +116,11 @@ final class RoleImportText {
 
     /**
      * Whether the import dialog previews again after a failed apply: only when the server
-     * answered with a message (a 400, 409 or 403). Anything else, such as a lost connection,
-     * would fail the preview too.
+     * answered with a message about the file or the plan (a 400 or 409). A 403, or anything
+     * else such as a lost connection, would fail the preview too and show the same error twice.
      */
     static boolean previewAgainAfter(Throwable applyFailure) {
-        return serverMessage(applyFailure) != null;
+        return !(applyFailure instanceof ForbiddenException) && serverMessage(applyFailure) != null;
     }
 
     /** The row's permissions count: the file's count for a new role, else now, or "now → after" when it changes. */

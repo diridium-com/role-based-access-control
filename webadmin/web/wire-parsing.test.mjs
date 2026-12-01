@@ -245,6 +245,16 @@ test('roleXml create omits <id>; update includes it', () => {
     assert.ok(roleXml(role, { includeId: true }).startsWith('<com.diridium.rbac.Role><id>3</id><name>'));
 });
 
+test('roleXml writes a carriage return as &#13;, so the server keeps it (a raw one is read as a line feed)', () => {
+    const cr = String.fromCharCode(13);
+    const xml = roleXml({ name: 'Lab' + cr + 'X', description: 'a' + cr + String.fromCharCode(10) + 'b',
+        permissions: ['p' + cr + 'q'], channelIds: [] });
+    assert.ok(!xml.includes(cr), 'no raw carriage return');
+    assert.ok(xml.includes('<name>Lab&#13;X</name>'));
+    assert.ok(xml.includes('<description>a&#13;' + String.fromCharCode(10) + 'b</description>'));
+    assert.ok(xml.includes('<string>p&#13;q</string>'));
+});
+
 test('roleXml escapes markup in text fields', () => {
     const xml = roleXml({ name: 'A & B <x>', description: '</description>', permissions: ['p&q'], channelIds: [] });
     assert.ok(xml.includes('<name>A &amp; B &lt;x&gt;</name>'));

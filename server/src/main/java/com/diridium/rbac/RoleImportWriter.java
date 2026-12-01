@@ -68,8 +68,10 @@ final class RoleImportWriter {
             } else {
                 roleId = write.existingId();
                 params.put("id", roleId);
-                if (session.update(stmt("updateRole"), params) != 1) {
-                    // The role was deleted between the re-plan and this transaction.
+                if (session.update(stmt("updateRole"), params) != 1
+                        && session.selectOne(stmt("getRoleById"), roleId) == null) {
+                    // The role was deleted between the re-plan and this transaction. An update that changes nothing
+                    // can count 0 (MySQL with useAffectedRows=true), so the role is looked up before calling it stale.
                     throw new NameClash("The roles changed since the preview. Preview the import again.", true);
                 }
             }

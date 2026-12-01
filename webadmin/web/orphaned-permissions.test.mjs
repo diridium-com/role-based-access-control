@@ -74,6 +74,8 @@ test('the list reads several grants, one grant, and none', () => {
 });
 
 test('the removal sends each grant\'s role id and permission, escaped', () => {
+    assert.ok(unregisteredGrantsXml([grant(2, 'Billing', 'Old' + String.fromCharCode(13) + 'Perm')])
+        .includes('<permission>Old&#13;Perm</permission>'), 'a carriage return is escaped');
     assert.equal(unregisteredGrantsXml([grant(2, 'Billing', 'A & <B>'), grant(3, 'Lab', 'Old')]),
         '<com.diridium.rbac.UnregisteredGrants><grants>'
         + '<com.diridium.rbac.UnregisteredGrant><roleId>2</roleId><permission>A &amp; &lt;B&gt;</permission></com.diridium.rbac.UnregisteredGrant>'

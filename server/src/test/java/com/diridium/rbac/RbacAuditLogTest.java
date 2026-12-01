@@ -101,6 +101,16 @@ class RbacAuditLogTest {
     }
 
     @Test
+    void orphanedPermissionsRemoved_namesTheRole_andTheRemovedPermissionsSorted() {
+        auditLog.orphanedPermissionsRemoved("Lab", Set.of("Zed Perm", "Old Perm"));
+
+        Map<String, String> attrs = capture().getAttributes();
+        assertEquals("Lab", attrs.get("Role"));
+        assertEquals("Old Perm, Zed Perm", attrs.get("Permissions removed"));
+        assertEquals("Removed orphaned permissions", attrs.get("Action"));
+    }
+
+    @Test
     void role_actionUpdated() {
         auditLog.role("Updated", "MyRole");
         assertEquals("Updated", capture().getAttributes().get("Action"));

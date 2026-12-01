@@ -6,6 +6,7 @@ package com.mirth.connect.plugins.auth.client;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -45,9 +46,11 @@ public class SecureAuthorizationController implements AuthorizationController {
 
     private volatile Set<String> userPermissions;
     private volatile boolean loaded = false;
+    // One permission load at a time: initialize() and checkTask's lazy retry can both start one.
+    private final AtomicBoolean loading = new AtomicBoolean();
 
-    // Whether the signed-in user holds the admin role. Export Roles and Import Roles are
-    // gated on it, not on a permission. Loaded with the permissions; null while unknown (the
+    // Whether the signed-in user holds the admin role. The admin-only tasks (Export Roles, Import
+    // Roles, Orphaned Permissions) are gated on it, not on a permission. Loaded with the permissions; null while unknown (the
     // lookup failed), which checkTask answers as false and retries.
     private volatile Boolean adminRole = Boolean.FALSE;
     private volatile long lastAdminAttemptMs = 0;
@@ -109,6 +112,9 @@ public class SecureAuthorizationController implements AuthorizationController {
     }
 
     private void loadPermissions() {
+        if (!loading.compareAndSet(false, true)) {
+            return;
+        }
         lastLoadAttemptMs = System.currentTimeMillis();
         try {
             RbacServletInterface rbac = servlet.get();
@@ -131,6 +137,8 @@ public class SecureAuthorizationController implements AuthorizationController {
             userPermissions = null;
             adminRole = false;
             loaded = false;
+        } finally {
+            loading.set(false);
         }
     }
 
@@ -149,14 +157,16 @@ public class SecureAuthorizationController implements AuthorizationController {
             return role != null && role.isAdmin();
         } catch (Exception e) {
             log.warn("RBAC: Could not tell whether the current user holds the admin role; "
-                    + "Export Roles and Import Roles stay hidden until a retry succeeds", e);
+                    + "the admin-only tasks stay hidden until a retry succeeds", e);
             return null;
         }
     }
 
     /**
      * Retries a failed admin lookup, at most once per backoff interval like the permission
-     * reload, since checkTask runs on the event thread for every task it shows.
+     * reload, since checkTask runs on the event thread for every task it shows. The retry blocks
+     * the event thread for one REST call; accepted, as for the permission reload, because it runs
+     * only while the flag is unknown and at most once per interval.
      */
     private void retryAdminLookupIfDue() {
         if (adminRole != null || System.currentTimeMillis() - lastAdminAttemptMs <= RETRY_BACKOFF_MS) {
@@ -232,7 +242,7 @@ public class SecureAuthorizationController implements AuthorizationController {
 
         String compositeKey = taskGroup + "/" + taskName;
 
-        // Export Roles and Import Roles: shown to the admin role only (not a permission)
+        // The admin-only tasks (Export Roles, Import Roles, Orphaned Permissions): shown to the admin role only
         if (ADMIN_ONLY_TASKS.contains(compositeKey)) {
             retryAdminLookupIfDue();
             return Boolean.TRUE.equals(adminRole);

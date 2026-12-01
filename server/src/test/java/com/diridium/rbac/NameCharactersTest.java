@@ -18,6 +18,8 @@ class NameCharactersTest {
         assertEquals("bell\\u0007perm", NameCharacters.forLog("bell\u0007perm"));
         assertEquals("next\\u0085line", NameCharacters.forLog("next\u0085line"));
         assertEquals("line\\u2028sep\\u2029par", NameCharacters.forLog("line\u2028sep\u2029par"));
+        assertEquals("Lab\\\\nX", NameCharacters.forLog("Lab\\nX"), "a backslash is doubled: not the line break below");
+        assertEquals("Lab\\nX", NameCharacters.forLog("Lab\nX"));
     }
 
     @Test

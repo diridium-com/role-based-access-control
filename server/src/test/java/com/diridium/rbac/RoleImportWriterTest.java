@@ -6,6 +6,7 @@ package com.diridium.rbac;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -54,6 +55,15 @@ class RoleImportWriterTest {
         when(session.update(eq("Rbac.updateRole"), anyMap())).thenReturn(1);
     }
 
+    @AfterEach
+    void tearDown() {
+        if (mockedSqlConfig != null) {
+            mockedSqlConfig.close();
+        }
+        RbacRepository.close();
+        MigrationStatus.markOk();
+    }
+
     @Test
     void anOverwriteOfARoleDeletedSinceThePreview_stopsTheImportAsStale() {
         // The re-plan reads outside the transaction; a delete between it and the update leaves no row to update.
@@ -64,16 +74,19 @@ class RoleImportWriterTest {
 
         assertEquals("The roles changed since the preview. Preview the import again.", clash.getMessage());
         assertEquals(true, clash.changedSincePreview());
-        verify(session, never()).insert(eq("Rbac.insertRolePermission"), anyMap());
+        verify(session, never()).insert(eq("Rbac.insertPermission"), anyMap());
+        verify(session, never()).delete(eq("Rbac.deletePermissionsForRole"), anyInt());
     }
 
-    @AfterEach
-    void tearDown() {
-        if (mockedSqlConfig != null) {
-            mockedSqlConfig.close();
-        }
-        RbacRepository.close();
-        MigrationStatus.markOk();
+    @Test
+    void anOverwriteCountedAsNoRowsChanged_ofARoleStillThere_isWritten() {
+        // MySQL with useAffectedRows=true counts an update that changes nothing as 0 rows.
+        when(session.update(eq("Rbac.updateRole"), anyMap())).thenReturn(0);
+        when(session.selectOne(eq("Rbac.getRoleById"), eq(5))).thenReturn(Map.of("id", 5, "name", "Lab"));
+
+        new RoleImportWriter().write(session, List.of(planned(5, "Lab", Set.of("viewChannels"), Set.of(), true)));
+
+        verify(session).insert(eq("Rbac.insertPermission"), eq(Map.of("roleId", 5, "permission", "viewChannels")));
     }
 
     @Test

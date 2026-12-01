@@ -5,6 +5,7 @@ package com.diridium.rbac;
 
 import java.util.List;
 
+import com.mirth.connect.client.core.ControllerException;
 import com.mirth.connect.server.controllers.AuthorizationController;
 import com.mirth.connect.server.controllers.ConfigurationController;
 import com.mirth.connect.server.controllers.ControllerFactory;
@@ -24,8 +25,9 @@ import com.mirth.connect.server.controllers.DefaultAuthorizationController;
  * import. Names are compared exactly, the same on every database.</p>
  *
  * <p>{@link #assign} applies the rules the Administrator's Assign Role does: the last user holding the admin role is
- * never moved off it, and assignments run one at a time with every other role change on this engine. It writes an audit
- * event naming the calling plugin and refreshes that user's cached permissions on this engine.</p>
+ * never moved off it, and assignments run one at a time with every other role change on this engine. A user delete
+ * doesn't take part: the engine deletes the user after rbac allows it. It writes an audit event naming the calling
+ * plugin and refreshes that user's cached permissions on this engine.</p>
  */
 public final class UserRoles {
 
@@ -81,8 +83,9 @@ public final class UserRoles {
      * @param callerPlugin the calling plugin's name, recorded in the audit event
      * @return {@link #ASSIGNED}, {@link #ALREADY_ASSIGNED}, {@link #NO_SUCH_ROLE}, {@link #LAST_ADMIN} or
      *         {@link #NOT_READY}
-     * @throws RuntimeException on an unexpected failure, such as the database being unreachable; the role is then
-     *                          unchanged
+     * @throws IllegalArgumentException when no engine user has that id; nothing changes
+     * @throws RuntimeException         on an unexpected failure, such as the database being unreachable; the role is
+     *                                  then unchanged
      */
     public static String assign(int userId, String roleName, String callerPlugin) {
         if (!isReady()) {
@@ -99,7 +102,15 @@ public final class UserRoles {
         RbacAuditLog auditLog = new RbacAuditLog(ControllerFactory.getFactory().createEventController(),
                 ConfigurationController.getInstance().getServerId());
         return new UserRolesService(repo, new AdminRoleGuard(repo, PermissionUtil::getAllCorePermissions), auditLog,
-                UserRoles::refreshCachedPermissions, DeletedUserCleanup::usernameOf);
+                UserRoles::refreshCachedPermissions, DeletedUserCleanup::usernameOf, UserRoles::userExists);
+    }
+
+    private static boolean userExists(int userId) {
+        try {
+            return ControllerFactory.getFactory().createUserController().getUser(userId, null) != null;
+        } catch (ControllerException e) {
+            throw new IllegalStateException("The engine's users could not be read", e);
+        }
     }
 
     private static void refreshCachedPermissions(int userId) {

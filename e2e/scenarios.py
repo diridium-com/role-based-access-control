@@ -22,7 +22,7 @@ PASSWORD = "Rbac-e2e-" + b.new_id()[:12] + "!"
 # The schema version each release in upgrade-sources.txt leaves behind, and the latest one. A release added there
 # without an entry here fails the upgrade's schema-step check.
 SCHEMA_LEFT_BY = {"1.1.2": 2, "1.1.3": 2, "1.1.4": 2, "1.2.0": 2, "1.3.0": 4}
-LATEST_SCHEMA = 4
+LATEST_SCHEMA = k.LATEST_SCHEMA
 # rbac writes these at WARN on purpose: every refusal, the blocked deletion of the last admin user, the made-up grant
 # the unregistered-grant check gives a role, and, on an engine that doesn't label them, the operations the label checks
 # call as a role without the label's permission.
@@ -51,7 +51,6 @@ class Report:
     def note(self, name, value):
         self.notes.append(f"{name}: {value}")
         print(f"NOTE [{self.scenario}] {name}: {value}", flush=True)
-
 
 
 def sha256(data):
@@ -130,7 +129,8 @@ def check_tables(r, db, dbname, want, where=""):
 def check_schema_version(r, db, dbname, where=""):
     version = db.schema_version(dbname)
     if version is not None or db.kind != "derby":
-        r.check(f"{where}schema_version is 4 in CONFIGURATION", version == 4, f"found {version}")
+        r.check(f"{where}schema_version is {LATEST_SCHEMA} in CONFIGURATION", version == LATEST_SCHEMA,
+                f"found {version}")
 
 
 # ---------- fresh install: every feature
@@ -406,9 +406,12 @@ def uninstall(r, engine, db, dbname, new_zip, **_):
     r.check("rbac is not loaded after the uninstall", b.plugin_meta(api) is None)
     r.check("its extension folder is gone", engine.extension_files(b.PLUGIN_PATH) is None)
     check_tables(r, db, dbname, 0, "after the uninstall: ")
-    leftover = db.schema_version(dbname)
-    r.check("after the uninstall: the engine cleared schema_version from CONFIGURATION", leftover is None,
-            f"found {leftover}")
+    if db.kind == "derby":
+        r.note("schema_version after the uninstall", "not read for Derby (embedded in the engine)")
+    else:
+        leftover = db.schema_version(dbname)
+        r.check("after the uninstall: the engine cleared schema_version from CONFIGURATION", leftover is None,
+                f"found {leftover}")
     status, _ = login(engine, "rbac-e2e-viewer").request("GET", "/server/settings")
     r.note("after the uninstall", f"the former read-only user gets HTTP {status} for server settings "
                                   "(the engine's allow-all fallback)")

@@ -297,3 +297,32 @@ OIDC's direct calls keep working. Going by its code, if they stopped working, OI
 - A race test starts two demotions of the last two admins at the same moment: once with both through `UserRoles`, once with one through `UserRoles` and one through the Administrator's Assign Role. It checks that one admin is left. With the lock removed, both demotions went through in both cases and no admin was left. With only the Administrator path's lock removed, the second case failed.
 - A contract test pins the class name, its exact public methods, their signatures and the codes, looked up the way plugins look them up.
 - The e2e suite calls `UserRoles` from a channel deploy script on OIE 4.7.0, by reflection and with no signed-in user, as a sign-in plugin does. Before writing it, a probe showed a deploy script can reach rbac's classes through `Class.forName`. Not measured: whether that is the class loader a plugin's own classes see. The LDAP plugin's switch to `UserRoles` will test that.
+
+## 2026-11-30: fixes from the 1.4.0 release review
+
+**The web Administrator writes a carriage return as `&#13;`.** XML parsing turns a raw carriage return into a line feed. Measured on OIE 4.7.0: a description sent with a raw one was stored with a line feed, and one sent as `&#13;` was stored as sent. The engine's own XML writer, which the Swing Administrator uses, escapes it as `&#xd;`, so Swing already kept it. A web save that sent it raw changed the value. For a role stored with a carriage return in its name, the server then saw a changed name with a line break, which 1.4.0 refuses, so the role couldn't be saved from the web.
+
+**Both role editors save the stored name and description when the field wasn't edited.** A text field can't show a line break. The Swing field shows it as a space (`RoleEditorSavedTextTest` pins this), and the web field leaves it out. Saving what the field showed would rename such a role, even when only its permissions changed. Both editors trim an edited field the way Java's `String.trim()` does, so the same typing saves the same name from either; the server stores what it is sent.
+
+**An import follows the description rule a REST save follows.** A role the import would create, or whose description it would change, can't bring in a control character other than a tab or a line break, or a character XML can't carry. A description a role already has is left alone, as for names.
+
+**`UserRoles.assign` throws `IllegalArgumentException` for a user id the engine doesn't have.** Writing the assignment would leave a row for a user who doesn't exist, and a user the engine created later with that id would get the role until the startup sweep removed the row. A wrong id is the caller's mistake, so `assign` throws, and its five return codes stay as they are.
+
+**A user delete isn't part of the role-change lock.** The engine deletes the user itself, after rbac's last-admin check allows it. The README, the `UserRoles` Javadoc and the `AdminRoleGuard` comment say so.
+
+**`forLog` writes a backslash as `\\`.** Without it, a role whose name contains a backslash followed by `n` logged the same as one whose name contains a line break.
+
+**The Swing Administrator shows rbac's message when the server refuses a role or assignment change.** The engine's general error dialog leaves that message out (measured on OIE 4.7.0, 2026-11-24). Refusals such as removing the last admin's role now use the error reporting of Export Roles and Import Roles, which shows the server's message.
+
+**The web Administrator retries a failed admin lookup, as Swing does.** At most once every 15 seconds, when an admin-only task is checked. Without the retry, a failed lookup at sign-in hid Export Roles, Import Roles and Orphaned Permissions until the page was reloaded.
+
+**An import's detail table can show a channel as "(no longer exists)".** The row is for a channel id that a role has and the engine doesn't (since rbac PR #53). The channel-delete hook and the startup sweep remove a deleted channel's restrictions from rbac's tables, so only a REST caller storing an unknown id leaves such a row, and only until the next start.
+
+**The e2e suite checks that rbac read the extensions' permission labels at startup.** When it builds its authorization controller, rbac reads the permissions extensions declare on their servlet interfaces. On OIE 4.7.0 it reads 11 labels, but the engine's connector operations declare no permission, so the e2e checks see those operations allowed as unknown. Unit tests cover enforcing a label. The suite checks that the startup log line reports more than zero labels and that no extension's labels failed to read.
+
+### Tests
+
+- Unit tests for each fix in this entry: the carriage return on the wire, the editors' saved values and Java's trim, the import's description rule, the unknown user, the backslash, the web retry of the admin lookup, and the RBAC settings tab's admin-only tasks.
+- A race test for Remove Role, beside the existing `twoSignInsDemotingTheLastTwoAdmins_leaveOneAdmin` and `aSignInAndTheAdministratorsAssignRole_runOneAtATimeToo`.
+- Browser tests: a description with a line break kept when only the name is edited, and the roles list read again after an orphaned permission is removed.
+- The e2e suite: the startup line above, the two preference calls it didn't check (writing all of a user's preferences at once, and acknowledging the login notification) for a user's own account and another user's, and on Derby no uninstall check of the schema version, which the suite can't read from the embedded database.

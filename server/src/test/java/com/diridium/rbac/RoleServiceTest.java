@@ -383,8 +383,6 @@ class RoleServiceTest {
         assertTrue(service.effectivePermissions(2, () -> Set.of("x")).isEmpty());
     }
 
-    // ========== Helpers ==========
-
     // ========== names with control characters or line breaks ==========
 
     @Test
@@ -479,6 +477,8 @@ class RoleServiceTest {
         assertEquals(RoleService.UNSAFE_DESCRIPTION, entityText(e));
         verify(repo, never()).updateRole(anyInt(), any());
     }
+
+    // ========== Helpers ==========
 
     private static Role roleWithName(Integer id, String name) {
         Role role = new Role();

@@ -13,6 +13,10 @@ export async function registerAuthorization(platform, api, registerRoles) {
     let active = owner !== null;
     let permissions = null;
     let isAdmin = false;
+    // A failed admin lookup leaves the flag unknown; it is tried again, at most once per RELOAD_BACKOFF_MS, when
+    // an admin-only task is checked, as the Swing Administrator does.
+    let adminUnknown = false;
+    let lastAdminAttemptMs = 0;
     let panelRegistered = false;
     let inFlight = null;
     let retryTimer = null;
@@ -33,6 +37,7 @@ export async function registerAuthorization(platform, api, registerRoles) {
             active = false;
             permissions = null;
             isAdmin = false;
+            adminUnknown = false;
             clearRetry();
             unsubscribe?.();
         }
@@ -47,18 +52,20 @@ export async function registerAuthorization(platform, api, registerRoles) {
                 api.getMyPermissions(),
                 api.getExtensionTaskPermissions()
             ]);
-            // Export and Import Roles are for the admin role only. Only a user
-            // holding View Roles can be one (an admin holds every permission),
-            // so nobody else is asked. A failure here means "not an admin": it
-            // never fails the permission load.
+            // The admin-only tasks (Export Roles, Import Roles, Orphaned Permissions) need the admin role. Only a
+            // user holding View Roles can hold it (an admin holds every permission), so nobody else is asked. A
+            // failure never fails the permission load: the user counts as not an admin until a later try works.
             let admin = false;
+            let unknown = false;
             const userId = platform.store.getState('user')?.id;
             if (perms.has(PERMISSION_VIEW) && isCurrent() && userId != null) {
                 try {
                     const role = await api.getUserRole(userId);
                     admin = !!role && role.isAdmin === true;
                 } catch (e) {
-                    console.warn('[rbac] could not read the current user\'s role - treating as not an admin:', e);
+                    unknown = true;
+                    lastAdminAttemptMs = Date.now();
+                    console.warn('[rbac] could not read the current user\'s role - not an admin until a retry works:', e);
                 }
             }
             // Neither the permissions nor extension mappings may cross a
@@ -71,6 +78,7 @@ export async function registerAuthorization(platform, api, registerRoles) {
             }
             permissions = perms;
             isAdmin = admin;
+            adminUnknown = unknown;
             if (notify) {
                 // Settings definitions, navigation and tasks must all observe
                 // a Roles panel registered during recovery without a reload.
@@ -94,6 +102,19 @@ export async function registerAuthorization(platform, api, registerRoles) {
         return inFlight;
     }
 
+    function retryAdminLookup() {
+        const userId = platform.store.getState('user')?.id;
+        const now = Date.now();
+        if (!adminUnknown || !isCurrent() || userId == null || now - lastAdminAttemptMs <= RELOAD_BACKOFF_MS) return;
+        lastAdminAttemptMs = now;
+        api.getUserRole(userId).then(role => {
+            if (!isCurrent() || !adminUnknown) return;
+            isAdmin = !!role && role.isAdmin === true;
+            adminUnknown = false;
+            platform.store.setState('webPlugins', [...(platform.store.getState('webPlugins') ?? [])]);
+        }).catch(e => console.warn('[rbac] could not read the current user\'s role again:', e));
+    }
+
     try {
         await fetchPermissions();
     } catch (e) {
@@ -107,7 +128,10 @@ export async function registerAuthorization(platform, api, registerRoles) {
     }
     platform.setAuthorizationController(createController({
         getPermissions: () => isCurrent() ? permissions : null,
-        getIsAdmin: () => isCurrent() && isAdmin,
+        getIsAdmin: () => {
+            if (adminUnknown) retryAdminLookup();
+            return isCurrent() && isAdmin;
+        },
         reload: () => fetchPermissions(true)
     }));
 }

@@ -55,6 +55,7 @@ function harness(t) {
         permissions: fn => { permissions = fn; },
         tasks: fn => { tasks = fn; },
         userRole: fn => { userRole = fn; },
+        advance: ms => { now += ms; },
         retry: () => {
             now += RELOAD_BACKOFF_MS + 1;
             assert.equal(platform.controller.checkTask('settings_Role-Based Access Control', 'doRefresh'), false);
@@ -284,6 +285,36 @@ test('a failed or empty role read means not an admin and does not fail the permi
         assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), false);
         assert.deepEqual(h.calls, { permissions: 1, tasks: 1 });
     }
+});
+
+test('a failed role read is tried again when an admin-only task is checked, at most once per backoff', async t => {
+    const h = harness(t);
+    h.userRole(async () => { throw new Error('unavailable'); });
+    await h.register();
+    assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), false);
+    await flush();
+    assert.equal(h.roleCalls.length, 1, 'no second read inside the backoff');
+    h.advance(RELOAD_BACKOFF_MS + 1);
+    h.userRole(async () => ({ isAdmin: true }));
+    assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), false, 'the retry answers later');
+    await flush();
+    assert.equal(h.roleCalls.length, 2);
+    assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), true);
+    assert.ok(h.changes.includes('webPlugins'), 'the tasks are shown again');
+    h.advance(RELOAD_BACKOFF_MS * 10);
+    h.platform.controller.checkTask(...EXPORT_TASK);
+    await flush();
+    assert.equal(h.roleCalls.length, 2, 'a known flag is not read again');
+});
+
+test('an empty role read is an answer, not a failure, so it is not tried again', async t => {
+    const h = harness(t);
+    h.userRole(async () => null);
+    await h.register();
+    h.advance(RELOAD_BACKOFF_MS * 10);
+    assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), false);
+    await flush();
+    assert.equal(h.roleCalls.length, 1);
 });
 
 test('the admin flag is read again with a recovered load', async t => {
