@@ -108,7 +108,8 @@ class UnregisteredGrantServiceTest {
 
     @Test
     void list_listsNothingBeforeThePluginsPermissionsAreRegistered() {
-        plugins.clear();
+        // rbac's own View Roles missing means the plugins' permissions aren't registered yet, even if others are.
+        plugins.remove(RbacServletInterface.PERMISSION_VIEW);
         MirthApiException e = assertThrows(MirthApiException.class, () -> service().list(true));
         assertEquals(503, e.getResponse().getStatus());
         verify(repo, never()).getAllRoles();

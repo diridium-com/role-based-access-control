@@ -54,6 +54,9 @@ class RoleTransferActions {
         this.channelMap = channelMap;
     }
 
+    // Set while the roles load for the export dialog, so a second press opens no second dialog.
+    private boolean exporting;
+
     private RbacServletInterface rbac() {
         return parent.mirthClient.getServlet(RbacServletInterface.class);
     }
@@ -61,6 +64,10 @@ class RoleTransferActions {
     // ========== Export ==========
 
     void exportRoles() {
+        if (exporting) {
+            return; // a second press while the roles load
+        }
+        exporting = true;
         background(() -> rbac().getRoles(), roles -> {
             List<Role> exportable = new ArrayList<>();
             for (Role role : roles) {
@@ -78,7 +85,7 @@ class RoleTransferActions {
             if (ids != null) {
                 fetchAndSave(ids);
             }
-        });
+        }, () -> exporting = false);
     }
 
     private void fetchAndSave(List<Integer> ids) {
@@ -161,6 +168,11 @@ class RoleTransferActions {
 
     /** Runs {@code call} off the event thread, then {@code onSuccess} on it; a failure is reported. */
     private <T> void background(Callable<T> call, Consumer<T> onSuccess) {
+        background(call, onSuccess, null);
+    }
+
+    /** As above; {@code settled}, when given, runs first on the event thread, whether the call worked or not. */
+    private <T> void background(Callable<T> call, Consumer<T> onSuccess, Runnable settled) {
         new SwingWorker<T, Void>() {
             @Override
             protected T doInBackground() throws Exception {
@@ -169,6 +181,9 @@ class RoleTransferActions {
 
             @Override
             protected void done() {
+                if (settled != null) {
+                    settled.run();
+                }
                 try {
                     onSuccess.accept(get());
                 } catch (ExecutionException e) {

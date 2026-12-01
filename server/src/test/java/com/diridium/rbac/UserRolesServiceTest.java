@@ -45,7 +45,7 @@ class UserRolesServiceTest {
         when(repo.getRoleById(BILLING_ROLE_ID)).thenReturn(role(BILLING_ROLE_ID, "Billing"));
         when(repo.findRoleIdByName("Billing")).thenReturn(BILLING_ROLE_ID);
         service = new UserRolesService(repo, new AdminRoleGuard(repo, Set::of), auditLog, refreshed::add,
-                id -> "user" + id);
+                id -> "user" + id, id -> id != 404);
     }
 
     @Test
@@ -104,9 +104,18 @@ class UserRolesServiceTest {
     }
 
     @Test
-    void roleNames_listsEveryRole() {
-        when(repo.getAllRoles()).thenReturn(List.of(role(ADMIN_ROLE_ID, "Administrator"), role(BILLING_ROLE_ID, "Billing")));
+    void assign_aUserTheEngineDoesntHave_throws_andChangesNothing() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.assign(404, "Billing", "OIDC Authentication"));
+        assertEquals("No engine user has the id 404", e.getMessage());
+        nothingChanged();
+    }
+
+    @Test
+    void roleNames_listsEveryRole_withoutLoadingTheirPermissions() {
+        when(repo.getAllRoleNames()).thenReturn(List.of("Administrator", "Billing"));
         assertEquals(List.of("Administrator", "Billing"), service.roleNames());
+        verify(repo, never()).getAllRoles();
     }
 
     @Test

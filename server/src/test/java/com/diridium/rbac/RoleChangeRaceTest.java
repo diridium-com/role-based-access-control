@@ -97,9 +97,26 @@ class RoleChangeRaceTest {
         assertEquals(1, outcomes.stream().filter(UserRoles.ASSIGNED::equals).count(), outcomes.toString());
     }
 
+    @Test
+    void aSignInAndTheAdministratorsRemoveRole_runOneAtATimeToo() throws Exception {
+        UserRolesService userRoles = userRoles();
+        RoleService roleService = new RoleService(repo, new AdminRoleGuard(repo, Set::of), mock(RbacAuditLog.class),
+                () -> { });
+        doAnswer(call -> assignments.remove(call.getArgument(0, Integer.class))).when(repo).removeUserRole(anyInt());
+        List<String> outcomes = run(() -> userRoles.assign(1, "Viewer", "plugin A"), () -> {
+            try {
+                roleService.removeUserRole(2);
+                return "REMOVED";
+            } catch (MirthApiException refused) {
+                return "REFUSED";
+            }
+        });
+        assertEquals(1, admins(), outcomes.toString());
+    }
+
     private UserRolesService userRoles() {
         return new UserRolesService(repo, new AdminRoleGuard(repo, Set::of), mock(RbacAuditLog.class), id -> { },
-                id -> "user" + id);
+                id -> "user" + id, id -> true);
     }
 
     private List<String> run(Callable<String> first, Callable<String> second) throws Exception {

@@ -229,8 +229,9 @@ export const GROUP_TASK_PERMISSIONS = {
 
 /**
  * "taskGroup/taskName" composites that need the admin role, not a permission:
- * Export Roles and Import Roles on the RBAC settings panel (the server refuses
- * them to anyone without the admin role, and there is no permission to grant).
+ * Export Roles, Import Roles and Orphaned Permissions on the RBAC settings panel
+ * (the server refuses them to anyone without the admin role, and there is no
+ * permission to grant).
  * checkTask answers them from the signed-in user's admin flag. Swing keeps its
  * own set in SecureAuthorizationController; the order here matches the JSON's
  * adminOnlyTasks.

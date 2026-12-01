@@ -268,8 +268,9 @@ class RoleImportTextTest {
     void previewAgainAfter_onlyAFailureTheServerAnswered() {
         assertTrue(RoleImportText.previewAgainAfter(new ClientException("Method failed: HTTP/1.1 409 Conflict",
                 new EntityException("The roles changed since the preview. Preview the import again."))));
-        assertTrue(RoleImportText.previewAgainAfter(
-                new ForbiddenException("HTTP/1.1 403 Importing roles needs the admin role.")));
+        assertFalse(RoleImportText.previewAgainAfter(
+                new ForbiddenException("HTTP/1.1 403 Importing roles needs the admin role.")),
+                "a 403 would refuse the preview too: one message, not two");
         assertFalse(RoleImportText.previewAgainAfter(new ClientException(new java.io.IOException("Connection reset"))),
                 "a lost connection: one error, no preview");
         assertFalse(RoleImportText.previewAgainAfter(new IllegalStateException("not a server answer")));

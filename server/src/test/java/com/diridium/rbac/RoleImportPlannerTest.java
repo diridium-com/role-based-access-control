@@ -492,6 +492,28 @@ class RoleImportPlannerTest {
         assertNotEquals(Action.CREATE, plan.rows().get(0).getAction());
     }
 
+    @Test
+    void aNewRoleWhoseDescriptionHasADeleteCharacter_refusesTheFile() {
+        ExportedRole role = new ExportedRole("Lab", "bad\u007fdesc", List.of("viewChannels"), false, List.of());
+        Refusal e = assertThrows(Refusal.class, () -> plan(true, role));
+        assertEquals(RoleService.UNSAFE_DESCRIPTION + " The file's role 'Lab' has one in its description.", e.getMessage());
+    }
+
+    @Test
+    void anExistingRoleKeepingItsDescription_isNotRefused_butAChangedOneIs() throws Exception {
+        Role existing = new Role();
+        existing.setId(5);
+        existing.setName("Lab");
+        existing.setDescription("bad\u007fdesc");
+        existing.setPermissions(new java.util.HashSet<>(Set.of("viewChannels")));
+        existing.setChannelIds(new java.util.HashSet<>());
+        roles.put(5, existing);
+
+        plan(true, new ExportedRole("Lab", "bad\u007fdesc", List.of("viewChannels"), false, List.of()));
+        assertThrows(Refusal.class,
+                () -> plan(true, new ExportedRole("Lab", "other\u007fdesc", List.of("viewChannels"), false, List.of())));
+    }
+
     // ========== Helpers ==========
 
     private Plan plan(boolean applyChannels, ExportedRole... fileRoles) throws Refusal {

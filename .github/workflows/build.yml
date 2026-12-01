@@ -79,11 +79,11 @@ jobs:
           fi
           echo "dist_sha256=$DIST_SHA256" >> "$GITHUB_OUTPUT"
           # A release can target an engine that isn't published yet (plugin.supported.mc.versions set
-          # explicitly in the POM). The e2e job then runs on mc.version's engine with the zips relabelled
-          # to it, since the engine only loads a plugin built for its exact version.
+          # explicitly in the POM). The e2e job then runs on mc.version's engine with the zip under test
+          # relabelled to it, since the engine only loads a plugin built for its exact version.
           TARGET="$(mvn -q -N org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate -Dexpression=plugin.supported.mc.versions -DforceStdout)"
           if [ "$TARGET" != "$MC_VERSION" ]; then
-            echo "::warning::plugin.xml targets OIE ${TARGET}; the e2e job runs on OIE ${MC_VERSION} with the zips relabelled to it."
+            echo "::warning::plugin.xml targets OIE ${TARGET}; the e2e job runs on OIE ${MC_VERSION} with the zip under test relabelled to it."
             echo "label_as=$MC_VERSION" >> "$GITHUB_OUTPUT"
           fi
 
@@ -190,7 +190,9 @@ jobs:
   # Installs the zip into the released OIE engine through its own installer, the way a
   # user would, and runs the scenarios in e2e/run.py as real signed-in users: fresh install
   # (seeding, roles, the admin floor, what each role can and can't do, channel restrictions,
-  # Data Pruner and the plugin-settings guard, the cache, export and import, a deleted user's
+  # Data Pruner and the plugin-settings guard, the cache, export and import, the labels engine
+  # operations declare, user preferences, refused characters in names, grants no plugin registers,
+  # Orphaned Permissions, UserRoles called from a channel deploy script, a deleted user's
   # assignment, the channel-delete hook and the startup sweep, a restart), an upgrade from
   # each release in e2e/upgrade-sources.txt, and uninstall. One job per database and Java: the engine runs
   # on 17 and on 21, the Java the OIE 4.7.0 installers bundle.
@@ -266,5 +268,6 @@ jobs:
           path: |
             ${{ runner.temp }}/e2e/*/oie*/logs/
             ${{ runner.temp }}/e2e/*/oie*/console-*.log
+            ${{ runner.temp }}/e2e/*/oie*-logs/
           if-no-files-found: ignore
           retention-days: 7

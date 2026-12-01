@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.diridium.rbac.RbacServletInterface;
+import com.diridium.rbac.RbacSettingsPanel;
 import com.diridium.rbac.Role;
 import com.mirth.connect.client.core.ClientException;
 import com.mirth.connect.client.core.TaskConstants;
@@ -287,7 +289,7 @@ class SecureAuthorizationControllerTest {
         assertTrue(c.checkTask("any", "unrecognized-task"));
     }
 
-    // ========== Admin-only tasks (Export Roles, Import Roles) ==========
+    // ========== Admin-only tasks (Export Roles, Import Roles, Orphaned Permissions) ==========
 
     private static final String RBAC_GROUP = TaskConstants.SETTINGS_KEY_PREFIX + "Role-Based Access Control";
 
@@ -308,7 +310,26 @@ class SecureAuthorizationControllerTest {
     }
 
     @Test
-    void checkTask_adminOnlyTasks_areOnlyTheRbacGroupsTwo() throws Exception {
+    void everyTaskThePanelAdds_besidesRefreshAndSave_isAdminOnly() throws Exception {
+        // A task the panel adds under a name the controller doesn't list would be "unknown task, allow" and show to
+        // every View Roles holder.
+        SecureAuthorizationController notAdmin = withPermissions(
+                Set.of(RbacServletInterface.PERMISSION_VIEW, RbacServletInterface.PERMISSION_MANAGE));
+        List<String> tasks = new ArrayList<>();
+        for (Method m : RbacSettingsPanel.class.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isPublic(m.getModifiers()) && m.getName().startsWith("do")
+                    && m.getParameterCount() == 0 && !m.getName().equals("doRefresh") && !m.getName().equals("doSave")) {
+                tasks.add(m.getName());
+            }
+        }
+        assertEquals(3, tasks.size(), tasks.toString());
+        for (String task : tasks) {
+            assertFalse(notAdmin.checkTask(RBAC_GROUP, task), task);
+        }
+    }
+
+    @Test
+    void checkTask_adminOnlyTasks_areOnlyTheRbacGroups() throws Exception {
         SecureAuthorizationController notAdmin = withPermissions(Set.of());
         // Same task names in another group fall through to "unknown task, allow".
         assertTrue(notAdmin.checkTask("settings_Other Plugin", "doExportRoles"));

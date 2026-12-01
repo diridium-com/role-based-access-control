@@ -34,7 +34,7 @@ import {
     TITLE_ADD_ROLE, TITLE_EDIT_ROLE, MSG_NAME_REQUIRED, TITLE_VALIDATION_ERROR, editorRefusal,
     MSG_CATALOG_EMPTY_EDIT, TITLE_PERMISSIONS_UNAVAILABLE,
     missingBaseWarningText, TITLE_MISSING_BASE_PERMISSIONS,
-    noChannelsTickedLine, toggleIn
+    noChannelsTickedLine, toggleIn, savedText
 } from './rbac-core.js';
 import { makeOverlayShell } from './overlay-shell.jsx';
 
@@ -139,8 +139,11 @@ export function makeRoleEditor(platform) {
         const channelsLine = noChannelsTickedLine(mode, checkedChannels.size, role ? role.channelIds : [], liveIds);
 
         async function apply() {
-            const trimmedName = name.trim();
-            if (!trimmedName) {
+            // An unedited field saves the stored value, so a role saved for its permissions keeps a name or
+            // description the text field can't show (a line break); an edited one is trimmed as Swing trims it.
+            const savedName = savedText(role ? role.name : null, name);
+            const savedDescription = savedText(role ? role.description : null, description);
+            if (!savedName) {
                 await alertDialog(TITLE_VALIDATION_ERROR, MSG_NAME_REQUIRED);
                 return;
             }
@@ -148,7 +151,7 @@ export function makeRoleEditor(platform) {
             // The server refuses these characters in a new or changed name or description. Say so here and
             // keep the editor open, as Swing does; after Apply the editor is gone and the edits with it.
             const refusal = editorRefusal(role ? role.name : null, role ? role.description : null,
-                trimmedName, description.trim());
+                savedName, savedDescription);
             if (refusal) {
                 await alertDialog(TITLE_VALIDATION_ERROR, refusal);
                 return;
@@ -181,8 +184,8 @@ export function makeRoleEditor(platform) {
 
             onApply({
                 id: role ? role.id : null,
-                name: trimmedName,
-                description: description.trim(),
+                name: savedName,
+                description: savedDescription,
                 // Admin role: permission/channel controls are locked, so re-send
                 // the stored values unchanged — only the description can differ.
                 permissions: isAdmin ? new Set(role.permissions) : selectedPerms,

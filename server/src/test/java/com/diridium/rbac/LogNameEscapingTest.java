@@ -39,8 +39,10 @@ class LogNameEscapingTest {
                         continue;
                     }
                     quoted++;
-                    // The bootstrap admin role's name is a constant.
-                    if (!call.contains("NameCharacters.forLog(") && !call.contains("BOOTSTRAP_ADMIN_ROLE_NAME")) {
+                    // Every quoted placeholder needs its own forLog. The bootstrap admin role's name is a constant.
+                    int placeholders = count(call, "'{}'");
+                    int escaped = count(call, "NameCharacters.forLog(") + count(call, "BOOTSTRAP_ADMIN_ROLE_NAME");
+                    if (escaped < placeholders) {
                         missing.add(file.getFileName() + ": " + call.lines().findFirst().orElse("").strip());
                     }
                 }
@@ -48,6 +50,14 @@ class LogNameEscapingTest {
         }
         assertTrue(quoted > 10, "found only " + quoted + " log lines that quote a placeholder; is the source path right?");
         assertTrue(missing.isEmpty(), "log lines that quote '{}' without NameCharacters.forLog: " + missing);
+    }
+
+    private static int count(String text, String needle) {
+        int n = 0;
+        for (int i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length())) {
+            n++;
+        }
+        return n;
     }
 
     /** The call's arguments: the text from its opening parenthesis to the matching one, skipping string literals. */

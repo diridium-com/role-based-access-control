@@ -67,12 +67,21 @@ public class OrphanedPermissionsDialog extends JDialog {
     private final JPanel center = new JPanel(cards);
     private final JButton removeSelected = new JButton("Remove Selected");
     private final JButton removeAll = new JButton("Remove All");
+    private final JButton close = new JButton("Close");
     private boolean removing;
+    // Set while the list loads for a dialog about to open, so a second press opens no second dialog.
+    private static boolean opening;
 
     /** Loads the list, then shows the dialog. A failed load is reported and no dialog opens. */
     static void open(Frame parent, Runnable refreshPanel) {
-        background(parent, parent, () -> rbac(parent).getUnregisteredGrants(),
-                grants -> new OrphanedPermissionsDialog(parent, refreshPanel, grants).setVisible(true), null);
+        if (opening) {
+            return;
+        }
+        opening = true;
+        background(parent, parent, () -> rbac(parent).getUnregisteredGrants(), grants -> {
+            opening = false;
+            new OrphanedPermissionsDialog(parent, refreshPanel, grants).setVisible(true);
+        }, () -> opening = false);
     }
 
     private OrphanedPermissionsDialog(Frame parent, Runnable refreshPanel, UnregisteredGrants grants) {
@@ -105,8 +114,10 @@ public class OrphanedPermissionsDialog extends JDialog {
 
         removeSelected.addActionListener(e -> remove(selectedGrants()));
         removeAll.addActionListener(e -> remove(model.all()));
-        JButton close = new JButton("Close");
         close.addActionListener(e -> dispose());
+        // While a removal runs the dialog stays open, as Import Roles does.
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new RoleImportDialog.CloseWhenIdle(() -> removing, this::dispose));
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.add(removeSelected);
         buttons.add(removeAll);
@@ -134,6 +145,7 @@ public class OrphanedPermissionsDialog extends JDialog {
     private void updateButtons() {
         removeSelected.setEnabled(!removing && table.getSelectedRowCount() > 0);
         removeAll.setEnabled(!removing && model.getRowCount() > 0);
+        close.setEnabled(!removing);
     }
 
     private List<UnregisteredGrant> selectedGrants() {

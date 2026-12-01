@@ -35,7 +35,7 @@ class SqlStatementIdCoverageTest {
             "getAllRoles", "getRoleById", "insertRole", "updateRole", "deleteRole",
             "getRoleIdByName", "getAdminRoleId", "setRoleIsAdmin", "countUsersByRoleId",
             "getUserRoleId", "deleteUserRole", "insertUserRole", "deleteOrphanUserRoles",
-            "getPermissionsForRole", "deletePermissionsForRole", "insertPermission",
+            "getPermissionsForRole", "deletePermissionsForRole", "insertPermission", "deletePermission",
             "getChannelIdsForRole", "deleteChannelIdsForRole", "insertChannelId", "getAllRoleChannels",
             "deleteChannelIdForRole", "getRoleIdsForChannel", "deleteChannelIdFromRoles");
 

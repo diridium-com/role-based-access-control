@@ -430,3 +430,15 @@ export function orphanedConfirmation(grants) {
     return `Remove ${grants.length} orphaned permission${grants.length === 1 ? '' : 's'} from `
         + `${roles} role${roles === 1 ? '' : 's'}?`;
 }
+
+/** Java's String.trim(): strips every character up to U+0020 from both ends and nothing above it, so both
+ *  Administrators save the same name and description. */
+export function javaTrim(s) {
+    return String(s ?? '').replace(/^[\u0000- ]+|[\u0000- ]+$/g, '');
+}
+
+/** The value a role editor saves for its name or description: the stored value when the field wasn't edited, so a
+ *  value a text field can't show (a line break) is kept as it is; otherwise the field, trimmed as Swing trims it. */
+export function savedText(stored, current) {
+    return stored != null && current === stored ? stored : javaTrim(current);
+}

@@ -43,8 +43,9 @@ writeSchemaVersion(LATEST_VERSION);
 **Detection runs on every startup, not only when the property is null.**
 On uninstall the engine drops the plugin's tables and, at the restart that
 completes the uninstall, clears the plugin's `CONFIGURATION` properties,
-`schema_version` included (measured by the e2e uninstall scenario on all six
-databases, 2026-11-06), so a reinstall starts clean. Detecting from
+`schema_version` included (measured by the e2e uninstall scenario on the five
+external databases, 2026-11-06; Derby is embedded in the engine and isn't read), so
+a reinstall starts clean. Detecting from
 `DatabaseMetaData` on every start is for the other quirks: manual edits to
 CONFIGURATION, partial restores, pre-versioning installs, and a stored
 version that doesn't match the tables for any other reason.

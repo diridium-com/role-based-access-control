@@ -17,9 +17,10 @@ An upgrade from a release built for an older engine starts on that engine, whose
 and upgrades the engine before installing the zip under test. Each download is checked against its pinned
 SHA-256.
 
---label-as VERSION installs copies of the zips whose plugin.xml says mirthVersion VERSION, for a
-release built for an engine that isn't published yet: CI then runs it on the engine it compiles
-against (the POM's mc.version). The summary says which zips were relabelled.
+--label-as VERSION installs a copy of the zip under test whose plugin.xml says mirthVersion VERSION, for
+a release built for an engine that isn't published yet: CI then runs it on the engine it compiles
+against (the POM's mc.version). The releases the upgrades start from are installed as published. The
+summary says which zip was relabelled.
 Exit status 1 if any check failed.
 """
 
@@ -180,7 +181,10 @@ def main():
                         print(f"KEPT [{name}] engine copy {engine.home}", flush=True)
                 else:
                     for engine in engines:
-                        keep_logs_and_remove(engine.home)
+                        try:
+                            keep_logs_and_remove(engine.home)
+                        except OSError as e:  # the run goes on; the copy is just left behind
+                            print(f"WARN [{name}] could not remove the engine copy {engine.home}: {e}", flush=True)
     finally:
         db.stop()
 

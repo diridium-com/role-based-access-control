@@ -22,6 +22,8 @@ Full documentation is in the [wiki](https://github.com/diridium-com/role-based-a
 
 **Swing Administrator task buttons:** In the desktop (Swing) Administrator, some task-pane buttons stay visible to users whose role doesn't allow them: the entries plugins add to the channel list and the channel editor, and the channel editor's own Debug Channel and Deploy Channel. The engine checks only a fixed set of buttons on those screens. Clicking one of these is refused by the server with a `Missing permission` message, and nothing runs. The web Administrator hides the channel editor's Debug Channel and Deploy Channel from those users ([#8](https://github.com/diridium-com/role-based-access-control/issues/8)).
 
+**`getProperty` on OIE 4.7.0:** the engine declares no permission on `GET /api/server/property`, which reads stored configuration values, so RBAC allows it to any user with a role. It can return the stored SMTP password (measured on OIE 4.7.0, 2026-11-16). [OpenIntegrationEngine/engine#588](https://github.com/OpenIntegrationEngine/engine/pull/588) declares View Server Settings on it; once the engine ships that, RBAC enforces it with no plugin change.
+
 ## Prerequisites
 
 - JDK 17
@@ -122,17 +124,17 @@ Its static methods:
 - `currentRoleName(userId)`: the user's role, or null when the user has none.
 - `assign(userId, roleName, callerPlugin)`: gives the user the role and returns a code.
 
-`assign` returns `ASSIGNED`, `ALREADY_ASSIGNED`, `NO_SUCH_ROLE`, `LAST_ADMIN` or `NOT_READY`. `LAST_ADMIN` means the user is the last user holding the admin role, so they keep it. On an unexpected failure, such as the database being down, `assign` throws and the role is unchanged. The read methods throw `IllegalStateException` before RBAC has started.
+`assign` returns `ASSIGNED`, `ALREADY_ASSIGNED`, `NO_SUCH_ROLE`, `LAST_ADMIN` or `NOT_READY`. `LAST_ADMIN` means the user is the last user holding the admin role, so they keep it. `assign` throws `IllegalArgumentException` when no engine user has that id, and changes nothing. On an unexpected failure, such as the database being down, `assign` throws and the role is unchanged. The read methods throw `IllegalStateException` before RBAC has started.
 
 Roles are given by name, because role ids differ between engines. Names are compared exactly on every database, so "billing" doesn't find "Billing". `assign` applies the same last-admin check as Assign Role in the Administrator, refreshes the user's permissions at once, and records an audit event with the user, the role and the plugin name you pass. RBAC records that name as given and doesn't check it.
 
-Role changes on one engine run one at a time, whether they come from `assign` or from the Administrator. Two changes made at the same moment can't both move one of the last two admins off the admin role. Engines that share one database don't wait for each other, and the other engines keep the permissions they cached before the change ([#62](https://github.com/diridium-com/role-based-access-control/issues/62)).
+Role changes on one engine run one at a time, whether they come from `assign` or from the Administrator. If two changes at the same moment would each move one of the last two admins off the admin role, the second is refused. A user delete doesn't take part: the engine deletes the user after RBAC's last-admin check allows it. Engines that share one database don't wait for each other, and the other engines keep the permissions they cached before the change ([#62](https://github.com/diridium-com/role-based-access-control/issues/62)).
 
 Plugins that call `RbacRepository` and `RbacAuthorizationController.invalidateCache` directly should move to `UserRoles`. Those calls bypass RBAC's last-admin check, cache refresh and audit event, and don't wait for other role changes. They keep working for now, and the release notes will name the release that stops supporting them ([#72](https://github.com/diridium-com/role-based-access-control/issues/72)).
 
 ## If the RBAC tab can't list roles
 
-A role whose name, permission or description contains a control character stops the OIE Administrator and the web Administrator from listing roles. RBAC names it in mirth.log at startup, with its number. Delete it with `curl -k -u admin -H 'X-Requested-With: OpenAPI' -X DELETE https://<engine>:8443/api/extensions/rbac/roles/<number>`, then recreate it in the role editor. Deleting a role also removes it from its users, so assign them the new role.
+A role whose name, permission or description contains a character XML can't carry, such as a bell (U+0007), stops the OIE Administrator and the web Administrator from listing roles. RBAC names it in mirth.log at startup, with its id. Delete it with `curl -k -u admin -H 'X-Requested-With: OpenAPI' -X DELETE https://<engine>:8443/api/extensions/rbac/roles/<id>`, then recreate it in the role editor. Deleting a role also removes it from its users, so assign them the new role.
 
 ## License
 

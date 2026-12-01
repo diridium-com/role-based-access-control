@@ -191,11 +191,14 @@ export function normalizeImportResult(raw) {
 
 /* ---- XStream XML writes ----------------------------------------------------- */
 
+// A carriage return is written as &#13;: XML parsing turns a raw one into a line feed, so a stored value holding
+// one would come back changed (measured on OIE 4.7.0). The engine's own writer escapes it too, as &#xd;.
 function escapeXml(s) {
     return String(s)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/\r/g, '&#13;');
 }
 
 function stringsXml(tag, values) {

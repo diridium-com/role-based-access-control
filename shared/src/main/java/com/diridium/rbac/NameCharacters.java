@@ -92,10 +92,11 @@ public final class NameCharacters {
 
     /**
      * The value for a log line, with each unsafe character written visibly: {@code \n}, {@code \r},
-     * {@code \t}, or {@code \}{@code uXXXX} for any other.
+     * {@code \t}, or {@code \}{@code uXXXX} for any other. A backslash is doubled, so a name that holds one
+     * can't read as an escaped character.
      */
     public static String forLog(String value) {
-        if (!hasUnsafe(value)) {
+        if (!hasUnsafe(value) && (value == null || value.indexOf('\\') < 0)) {
             return value;
         }
         StringBuilder out = new StringBuilder(value.length() + 8);
@@ -104,6 +105,7 @@ public final class NameCharacters {
                 case '\n' -> out.append("\\n");
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
+                case '\\' -> out.append("\\\\");
                 default -> {
                     if (isUnsafe(c)) {
                         out.append(String.format(Locale.ROOT, "\\u%04X", c));

@@ -184,7 +184,15 @@ public class RbacAuthorizationController extends AuthorizationController {
     public RbacAuthorizationController() {
         super();
         buildOperationPermissionMap();
-        labelledOperationToPermission = Map.copyOf(RegisteredOperationLabels.read(extensionController()));
+        Map<String, String> labels;
+        try {
+            labels = RegisteredOperationLabels.read(extensionController());
+        } catch (Exception | LinkageError e) {
+            // A failure costs only the labels: those operations stay unknown, as before rbac read them.
+            log.error("RBAC: could not read the permission labels of the extensions' registered servlet interfaces", e);
+            labels = Map.of();
+        }
+        labelledOperationToPermission = Map.copyOf(labels);
         log.info("Read {} permission labels from the extensions' registered servlet interfaces",
                 labelledOperationToPermission.size());
         log.info("RBAC AuthorizationController initialized");
@@ -429,8 +437,7 @@ public class RbacAuthorizationController extends AuthorizationController {
             return;
         }
         for (String permission : userAuth.grantedPermissions) {
-            if (corePermissions.contains(permission) || extensionPermissionToPlugin.containsKey(permission)
-                    || extensionOperationToPermission.containsValue(permission)) {
+            if (isGrantable(permission)) {
                 continue;
             }
             if (reportedUnregisteredGrants.add(userAuth.roleId + "\n" + permission)) {
@@ -508,13 +515,18 @@ public class RbacAuthorizationController extends AuthorizationController {
      * @param operationName the runtime operation name, {@code <PLUGIN_POINT>#<operation>}
      * @return the permission to require, or {@code null} for none
      */
+    /** Whether a role can be granted this permission: a core permission, or one an installed plugin registers. */
+    private boolean isGrantable(String permission) {
+        return corePermissions.contains(permission) || extensionPermissionToPlugin.containsKey(permission)
+                || extensionOperationToPermission.containsValue(permission);
+    }
+
     private String enforceableLabel(String operationName) {
         String label = labelledOperationToPermission.get(operationName);
         if (label == null) {
             return null;
         }
-        if (corePermissions.contains(label) || extensionPermissionToPlugin.containsKey(label)
-                || extensionOperationToPermission.containsValue(label)) {
+        if (isGrantable(label)) {
             return label;
         }
         log.warn("RBAC: operation '{}' is labelled '{}', which no role can be granted; treating it as having no permission",

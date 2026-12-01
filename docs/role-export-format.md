@@ -45,13 +45,15 @@ The admin role is never in a file. Neither are user assignments: a role comes in
 
 The whole file is refused, with the reason, and nothing is written, if:
 
-- its `formatVersion` is missing or isn't one this rbac reads. A file from a later rbac says so: "This file is format 2, written by rbac 1.4.0. This rbac reads format 1."
+- its `formatVersion` is missing or isn't one this rbac reads. A file from a later rbac says so, for example: "This file is format 2, written by rbac X.Y.Z. This rbac reads format 1."
 - a field above that is required is missing, or a value is too long;
 - it has an element or attribute format 1 doesn't define, or text where format 1 has none;
 - it isn't XML 1.0, or it has a DOCTYPE;
 - two roles in it have the same name, or name the same existing role on this engine (a database can hold two names as one: MySQL's default collation ignores case and accents);
 - it has no roles, a role has a blank name or a blank permission, a role lists one channel id twice, or a role says `restricted="false"` and lists channels (or gives `restricted` a value other than `true` or `false`);
 - its top element isn't `rbacRoles`;
+- a role it would create has a name holding a control character, a line break, a bidirectional control character or a character XML can't carry (since 1.4.0; an existing role's name is left alone);
+- a role it would create, or a role whose description it would change, has a description holding a control character other than a tab or a line break, or a character XML can't carry (since 1.4.0);
 - it is longer than 5,242,880 characters (5 MiB of ASCII; a file with multi-byte characters can be larger on disk).
 
 Comments and whitespace between elements are fine. A later rbac that adds to the format gives it a new version, so an older rbac refuses the file instead of dropping what it doesn't understand.
