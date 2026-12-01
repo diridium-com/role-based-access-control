@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -46,7 +47,7 @@ class RoleServiceTest {
         adminGuard = mock(AdminRoleGuard.class);
         auditLog = mock(RbacAuditLog.class);
         cacheInvalidator = mock(Runnable.class);
-        service = new RoleService(repo, adminGuard, auditLog, cacheInvalidator);
+        service = new RoleService(repo, adminGuard, auditLog, cacheInvalidator, id -> id != 404);
     }
 
     // ========== get ==========
@@ -315,6 +316,19 @@ class RoleServiceTest {
         MirthApiException e = assertThrows(MirthApiException.class, () -> service.assignUserRole(2, 99));
         assertEquals(Status.NOT_FOUND.getStatusCode(), e.getResponse().getStatus());
         verify(repo, never()).assignUserRole(anyInt(), anyInt());
+    }
+
+    @Test
+    void assignUserRole_aUserTheEngineDoesntHave_throws404WithAMessage_andChangesNothing() {
+        when(repo.getRoleById(7)).thenReturn(roleWithName(7, "Editor"));
+
+        MirthApiException e = assertThrows(MirthApiException.class, () -> service.assignUserRole(404, 7));
+        assertEquals(Status.NOT_FOUND.getStatusCode(), e.getResponse().getStatus());
+        assertEquals("No engine user has the id 404.", e.getResponse().getEntity());
+        verify(adminGuard, never()).validateUserRoleAssignment(anyInt(), anyInt());
+        verify(repo, never()).assignUserRole(anyInt(), anyInt());
+        verify(cacheInvalidator, never()).run();
+        verify(auditLog, never()).assignment(anyString(), anyInt(), anyInt());
     }
 
     @Test

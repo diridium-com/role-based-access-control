@@ -21,7 +21,7 @@ import {
     EXPORT_EVERY_CHANNEL, EXPORT_NO_CHANNEL, countText, permissionsCountText, channelsCountText, everyChannelText, foundText,
     permissionRows, channelRows, permissionsHeading, channelsHeading, sortRows, compareCounts,
     exportPermissionRows, exportChannelRows, exportPermissionsCount, exportChannelsCount,
-    compareIgnoreCase, sortByColumn, EXPORT_COUNT_COLUMNS, IMPORT_COUNT_COLUMNS
+    compareIgnoreCase, sortByColumn, EXPORT_COUNT_COLUMNS, IMPORT_COUNT_COLUMNS, previewAgainAfter
 } from './role-transfer-core.js';
 import { MSG_NO_CHANNELS_TICKED } from './rbac-core.js';
 
@@ -395,4 +395,13 @@ test('Export rows: permissions sorted; channels by shown text, case-insensitive,
     assert.equal(exportChannelsCount({ restricted: false, channelIds: new Set() }), 'every');
     assert.equal(exportChannelsCount({ restricted: true, channelIds: new Set() }), 'none');
     assert.equal(exportChannelsCount({ restricted: true, channelIds: new Set(['a']) }), 1);
+});
+
+test('previewAgainAfter: only a 400 or 409, the refusals the server words itself', () => {
+    const failure = (status) => Object.assign(new Error('refused'), { status });
+    assert.equal(previewAgainAfter(failure(409)), true, 'the roles changed since the preview');
+    assert.equal(previewAgainAfter(failure(400)), true);
+    assert.equal(previewAgainAfter(failure(403)), false, 'a 403 would refuse the preview too');
+    assert.equal(previewAgainAfter(new Error('No response after 30 seconds')), false, 'no status: a lost connection');
+    assert.equal(previewAgainAfter(undefined), false);
 });

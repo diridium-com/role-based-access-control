@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 import javax.ws.rs.core.Response;
@@ -33,6 +34,7 @@ class RoleService {
     private final AdminRoleGuard adminGuard;
     private final RbacAuditLog auditLog;
     private final Runnable cacheInvalidator;
+    private final IntPredicate userExists;
 
     /**
      * @param repo             persistence layer
@@ -42,11 +44,13 @@ class RoleService {
      *                         drop cached per-user auth state; pass a
      *                         no-op {@link Runnable} in tests
      */
-    RoleService(RbacRepository repo, AdminRoleGuard adminGuard, RbacAuditLog auditLog, Runnable cacheInvalidator) {
+    RoleService(RbacRepository repo, AdminRoleGuard adminGuard, RbacAuditLog auditLog, Runnable cacheInvalidator,
+            IntPredicate userExists) {
         this.repo = repo;
         this.adminGuard = adminGuard;
         this.auditLog = auditLog;
         this.cacheInvalidator = cacheInvalidator;
+        this.userExists = userExists;
     }
 
     /**
@@ -194,12 +198,17 @@ class RoleService {
      * @param userId user receiving the assignment
      * @param roleId role to assign
      * @throws MirthApiException with {@link Status#NOT_FOUND} if the role
-     *                           doesn't exist, {@link Status#BAD_REQUEST}
+     *                           doesn't exist or the engine has no user with
+     *                           that id, {@link Status#BAD_REQUEST}
      *                           from {@link AdminRoleGuard#validateUserRoleAssignment}
      */
     void assignUserRole(int userId, int roleId) {
         if (repo.getRoleById(roleId) == null) {
             throw new MirthApiException(Status.NOT_FOUND);
+        }
+        // A row for a user the engine doesn't have would give the role to a user created later with that id.
+        if (!userExists.test(userId)) {
+            throw notFound("No engine user has the id " + userId + ".");
         }
         synchronized (AdminRoleGuard.ROLE_CHANGES) {
             adminGuard.validateUserRoleAssignment(userId, roleId);
@@ -264,6 +273,10 @@ class RoleService {
 
     private static MirthApiException badRequest(String message) {
         return new MirthApiException(Response.status(Status.BAD_REQUEST).entity(message).build());
+    }
+
+    private static MirthApiException notFound(String message) {
+        return new MirthApiException(Response.status(Status.NOT_FOUND).entity(message).build());
     }
 
     private static MirthApiException conflict(String message) {

@@ -10,19 +10,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
 /**
- * Cross-checks every MyBatis statement id the repository and seeder invoke
- * against the ids actually declared in {@code sqlmap.xml}. The repository/seeder
- * unit tests mock {@code SqlSession}, so a typo'd statement id passes the suite
- * and only blows up at runtime with "Mapped Statement not found". This test
- * closes that gap.
+ * Cross-checks every MyBatis statement id the server code names, through
+ * {@code RbacRepository.stmt("...")}, against the ids declared in
+ * {@code sqlmap.xml}. The repository unit tests mock {@code SqlSession}, so a
+ * typo'd statement id passes the suite and only blows up at runtime with
+ * "Mapped Statement not found". The ids are read from the sources, so a new
+ * one is checked without anyone listing it.
  *
  * <p>{@code sqlmap.xml} lives in the {@code package} module (not on the server
  * test classpath), so it is read from the filesystem relative to the module
@@ -30,22 +31,31 @@ import org.junit.jupiter.api.Test;
  */
 class SqlStatementIdCoverageTest {
 
-    /** Every statement id referenced via RbacRepository.stmt(...) or the seeder. */
-    private static final List<String> STATEMENT_IDS_IN_USE = List.of(
-            "getAllRoles", "getRoleById", "insertRole", "updateRole", "deleteRole",
-            "getRoleIdByName", "getAdminRoleId", "setRoleIsAdmin", "countUsersByRoleId",
-            "getUserRoleId", "deleteUserRole", "insertUserRole", "deleteOrphanUserRoles",
-            "getPermissionsForRole", "deletePermissionsForRole", "insertPermission", "deletePermission",
-            "getChannelIdsForRole", "deleteChannelIdsForRole", "insertChannelId", "getAllRoleChannels",
-            "deleteChannelIdForRole", "getRoleIdsForChannel", "deleteChannelIdFromRoles");
+    private static final Pattern STMT_CALL = Pattern.compile("\\bstmt\\(\"([A-Za-z0-9_]+)\"\\)");
 
     @Test
     void everyReferencedStatementIdIsDeclaredInSqlmap() throws IOException {
+        Set<String> inUse = referencedStatementIds();
+        assertTrue(inUse.size() > 20, "found only " + inUse.size() + " statement ids in the sources; is the source path right?");
         Set<String> declared = declaredStatementIds();
-        for (String id : STATEMENT_IDS_IN_USE) {
+        for (String id : inUse) {
             assertTrue(declared.contains(id),
                     "sqlmap.xml is missing statement id '" + id + "'; declared ids: " + declared);
         }
+    }
+
+    /** Every id the server code passes to {@code stmt("...")}. */
+    private static Set<String> referencedStatementIds() throws IOException {
+        Set<String> ids = new LinkedHashSet<>();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                Matcher m = STMT_CALL.matcher(Files.readString(file));
+                while (m.find()) {
+                    ids.add(m.group(1));
+                }
+            }
+        }
+        return ids;
     }
 
     private static Set<String> declaredStatementIds() throws IOException {

@@ -127,8 +127,9 @@ export function registerRolesPanel(platform, api) {
         React.useEffect(() => {
             load();
             // No Save participation (the panel never calls setSave, so it can't
-            // trip the settings dirty tracking). Export and Import Roles are
-            // for the admin role only; the controller hides them from anyone else.
+            // trip the settings dirty tracking). Export Roles, Import Roles and
+            // Orphaned Permissions are for the admin role only; the controller
+            // hides them from anyone else.
             setTasks('Role-Based Access Control Tasks', [
                 ui.taskButton('Refresh', 'refresh', () => load(), { task: 'doRefresh', group: RBAC_GROUP }),
                 ui.taskButton(TASK_EXPORT_ROLES, 'export', async () => setTransfer(await startExport(channelMapRef.current)),

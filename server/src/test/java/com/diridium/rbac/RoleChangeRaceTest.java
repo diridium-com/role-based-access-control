@@ -84,7 +84,7 @@ class RoleChangeRaceTest {
     void aSignInAndTheAdministratorsAssignRole_runOneAtATimeToo() throws Exception {
         UserRolesService userRoles = userRoles();
         RoleService roleService = new RoleService(repo, new AdminRoleGuard(repo, Set::of), mock(RbacAuditLog.class),
-                () -> { });
+                () -> { }, id -> true);
         List<String> outcomes = run(() -> userRoles.assign(1, "Viewer", "plugin A"), () -> {
             try {
                 roleService.assignUserRole(2, VIEWER_ROLE_ID);
@@ -101,7 +101,7 @@ class RoleChangeRaceTest {
     void aSignInAndTheAdministratorsRemoveRole_runOneAtATimeToo() throws Exception {
         UserRolesService userRoles = userRoles();
         RoleService roleService = new RoleService(repo, new AdminRoleGuard(repo, Set::of), mock(RbacAuditLog.class),
-                () -> { });
+                () -> { }, id -> true);
         doAnswer(call -> assignments.remove(call.getArgument(0, Integer.class))).when(repo).removeUserRole(anyInt());
         List<String> outcomes = run(() -> userRoles.assign(1, "Viewer", "plugin A"), () -> {
             try {

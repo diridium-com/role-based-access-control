@@ -124,7 +124,7 @@ Its static methods:
 - `currentRoleName(userId)`: the user's role, or null when the user has none.
 - `assign(userId, roleName, callerPlugin)`: gives the user the role and returns a code.
 
-`assign` returns `ASSIGNED`, `ALREADY_ASSIGNED`, `NO_SUCH_ROLE`, `LAST_ADMIN` or `NOT_READY`. `LAST_ADMIN` means the user is the last user holding the admin role, so they keep it. `assign` throws `IllegalArgumentException` when no engine user has that id, and changes nothing. On an unexpected failure, such as the database being down, `assign` throws and the role is unchanged. The read methods throw `IllegalStateException` before RBAC has started.
+`assign` returns `ASSIGNED`, `ALREADY_ASSIGNED`, `NO_SUCH_ROLE`, `LAST_ADMIN` or `NOT_READY`. `LAST_ADMIN` means the user is the last user holding the admin role, so they keep it. `assign` throws `IllegalArgumentException` when no engine user has that id, and changes nothing. On an unexpected failure, such as the database being down, `assign` throws and the role is unchanged. The read methods throw `IllegalStateException` before RBAC has started. A Java caller using reflection gets these exceptions as the cause of an `InvocationTargetException`.
 
 Roles are given by name, because role ids differ between engines. Names are compared exactly on every database, so "billing" doesn't find "Billing". `assign` applies the same last-admin check as Assign Role in the Administrator, refreshes the user's permissions at once, and records an audit event with the user, the role and the plugin name you pass. RBAC records that name as given and doesn't check it.
 

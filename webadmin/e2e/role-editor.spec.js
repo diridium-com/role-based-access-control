@@ -20,7 +20,8 @@ const DESCRIPTION_CHARACTERS = "A role description can't contain control charact
 const KEEPS_ONE = 'This role keeps 1 channel this list does not show.';
 const ADMIN_EVERY = 'The admin role has every permission, including those of plugins installed later.';
 const NONE_ROLE = { ...READ_ONLY_ROLE, id: 5, name: 'Sees None', restricted: true, channelIds: null };
-const TWO_LINES = { ...READ_ONLY_ROLE, id: 8, name: 'Two Lines', description: 'line one\nline two' };
+// A trailing line break too: the editor used to trim the description it saved, even unedited.
+const TWO_LINES = { ...READ_ONLY_ROLE, id: 8, name: 'Two Lines', description: 'line one\nline two\n' };
 const SOME_ROLE = { ...READ_ONLY_ROLE, id: 6, name: 'Sees Some', restricted: true, channelIds: { string: 'c-started' } };
 const UNKNOWN_ID_ROLE = {
     ...READ_ONLY_ROLE, id: 7, name: 'Sees Unknown', restricted: true, channelIds: { string: ['c-started', 'c-not-here'] }
@@ -122,7 +123,7 @@ test.describe('role editor: characters the server refuses', () => {
         await editor.getByRole('button', { name: 'Apply' }).click();
         await expect.poll(() => writes.length).toBe(1);
         expect(writes[0][1]).toContain('<name>Two Lines Renamed</name>');
-        expect(writes[0][1]).toContain('<description>line one\nline two</description>');
+        expect(writes[0][1]).toContain('<description>line one\nline two\n</description>');
     });
 
     test('a bell in a changed description shows the message, keeps the editor open, and sends nothing', async ({ page }) => {

@@ -71,5 +71,6 @@ test('savedText keeps the stored value of an unedited field and trims an edited 
     assert.equal(savedText(' Lab ', ' Lab '), ' Lab ', 'even its spaces');
     assert.equal(savedText('Lab', ' Lab2 '), 'Lab2');
     assert.equal(savedText(null, ' New '), 'New', 'a new role');
+    assert.equal(savedText('first\nsecond', 'firstsecond'), 'first\nsecond',
+        'edited back to what the field showed, which drops line breaks: kept as stored');
 });
-

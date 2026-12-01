@@ -89,7 +89,7 @@ def main():
     parser.add_argument("--work", required=True, help="a directory that does not exist yet")
     parser.add_argument("--java-home", default=os.environ.get("JAVA_HOME"))
     parser.add_argument("--scenarios", default="all", help="comma separated: fresh, upgrade-<version>, uninstall")
-    parser.add_argument("--label-as", help="install the zips relabelled for this engine version")
+    parser.add_argument("--label-as", help="install a copy of the zip under test relabelled for this engine version")
     parser.add_argument("--keep-engines", action="store_true",
                         help="keep every scenario's engine copy; without it a passed scenario keeps only its logs")
     args = parser.parse_args()
@@ -112,9 +112,8 @@ def main():
     relabelled = []
 
     def labelled(zip_path, role):
-        """The zip itself, or with --label-as a copy relabelled for that engine version. Each copy is named for
-        its role, and relabel() refuses to overwrite, so an older release with the same file name as the zip
-        under test can never replace it."""
+        """The zip itself, or for the zip under test with --label-as, a copy relabelled for that engine version.
+        relabel() refuses to overwrite, so nothing already in the work folder can stand in for the copy."""
         built_for = mirth_version(zip_path)
         # Only the zip under test is relabelled: an older release in an upgrade scenario runs on the engine it
         # was built for (e2e/engines.txt), so relabelling it would skip the engine upgrade the scenario tests.

@@ -186,7 +186,8 @@ public class OrphanedPermissionsDialog extends JDialog {
 
     /**
      * Runs {@code call} off the event thread, then {@code onSuccess} on it; a failure is shown over {@code owner},
-     * then {@code onFailure} runs, when given.
+     * then {@code onFailure} runs, when given. {@code onFailure} also runs when {@code onSuccess} or the report
+     * throws, so a guard the caller set is always cleared.
      */
     private static <T> void background(Frame parent, Component owner, Callable<T> call, Consumer<T> onSuccess,
             Runnable onFailure) {
@@ -198,20 +199,20 @@ public class OrphanedPermissionsDialog extends JDialog {
 
             @Override
             protected void done() {
+                boolean succeeded = false;
                 try {
                     onSuccess.accept(get());
+                    succeeded = true;
                 } catch (ExecutionException e) {
                     if (e.getCause() instanceof ClientException) {
                         RoleTransferActions.report(parent, owner, (ClientException) e.getCause());
                     } else {
                         parent.alertThrowable(owner, e.getCause() != null ? e.getCause() : e);
                     }
-                    if (onFailure != null) {
-                        onFailure.run();
-                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    if (onFailure != null) {
+                } finally {
+                    if (!succeeded && onFailure != null) {
                         onFailure.run();
                     }
                 }

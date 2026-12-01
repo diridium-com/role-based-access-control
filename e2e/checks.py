@@ -98,7 +98,7 @@ def role_crud(r, w):
     r.check("a created role reads back with its permissions and channels",
             got.get("permissions") == perms and got.get("channelIds") == {chans["A"], chans["B"]}, str(got))
     r.check("a created role reads back with its name, characters outside Latin-1 included",
-               got.get("name") == name, repr(got.get("name")))
+            got.get("name") == name, repr(got.get("name")))
     status, _ = b.post_role(a, b.role_xml(name, ["viewChannels"]))
     r.check("a second role with the same name is refused (409)", status == 409, f"HTTP {status} {a.reason}")
     new_perms = {"viewChannels", "manageChannels"}
@@ -333,11 +333,14 @@ def labelled_operations(r, w):
     without the label's permission. Each refusal check passes in either case and fails on anything else. The
     connector call and getProperty must be both one or both the other: a mix means rbac read the core labels but
     not the connector ones (or the reverse). A note says which the engine is. Calls a role is allowed in both cases
-    are plain checks. A user's preferences are checked in user_preferences: rbac decides those itself."""
+    are plain checks. A user's preferences are checked in user_preferences: rbac decides those itself. First, the
+    labels rbac read at startup: more than none, how many in a note, and no extension whose labels failed to read."""
     log = w.engine.log()
     counts = [int(n) for n in re.findall(r"Read (\d+) permission labels from the extensions' registered servlet", log)]
-    r.check("the label reader read the extensions' labels at startup (OIE 4.7.0's bundled plugins have 11)",
-            bool(counts) and counts[-1] > 0, f"counts logged: {counts}")
+    r.check("rbac read the extensions' permission labels at startup", bool(counts) and counts[-1] > 0,
+            f"counts logged: {counts}")
+    if counts:
+        r.note("permission labels read at startup", str(counts[-1]))
     r.check("no extension's labels failed to read", "could not read the permission labels" not in log.lower(),
             "see mirth.log")
     viewer, editor, every, norole = (w.users[k] for k in ("viewer", "channel-a", "every-permission", "no-role"))
@@ -476,7 +479,9 @@ def orphaned_permissions(r, w):
 
 
 # The deploy script user_roles runs: it calls UserRoles the way another plugin does, by reflection, and logs what
-# each call returned on one line. @ROLE@, @ROLE_UPPER@, @UID@ and @MARK@ are filled in by user_roles.
+# each call returned on one line. @ROLE@, @ROLE_UPPER@, @UID@, @NO_USER@ and @MARK@ are filled in by user_roles.
+# Rhino unwraps the InvocationTargetException Method.invoke throws (measured on OIE 4.7.0), so the script sees the
+# exception assign threw; a Java caller gets it as that InvocationTargetException's cause.
 USER_ROLES_SCRIPT = r"""var out = [];
 function put(key, value) {
     out.push(key + '=' + value);
@@ -500,6 +505,16 @@ try {
     put('assign_missing', assign.invoke(null, n(@UID@), 'rbac e2e no such role', plugin));
     put('assign_case', assign.invoke(null, n(@UID@), @ROLE_UPPER@, plugin));
     put('current_after', current.invoke(null, n(@UID@)));
+    try {
+        assign.invoke(null, n(@NO_USER@), @ROLE@, plugin);
+        put('assign_unknown', 'no exception');
+    } catch (x) {
+        var thrown = x.javaException;
+        if (thrown instanceof java.lang.reflect.InvocationTargetException) {
+            thrown = thrown.getCause();
+        }
+        put('assign_unknown', thrown ? thrown.getClass().getName() : String(x));
+    }
     put('last_admin', assign.invoke(null, n(1), @ROLE@, plugin));
     put('admin_after', current.invoke(null, n(1)));
 } catch (e) {
@@ -519,22 +534,35 @@ def user_roles(r, w):
     rid = b.create_role(a, role_name, ["viewDashboard", "viewChannels", "viewServerSettings"])
     session = add_user(w, "pluginuser")
     uid = w.ids["pluginuser"]
+    no_user = "987654321"
     expect(r, "UserRoles: before, the user with no role is refused server settings", session, "GET",
            "/server/settings", (403,))
+    expect(r, "REST: assigning a role to a user id the engine doesn't have is refused (404)", a, "POST",
+           f"{b.RBAC}/users/{no_user}/role/{rid}", (404,))
+    r.check("REST: and no assignment is stored for it", b.user_role(a, no_user) is None,
+            f"{b.user_role(a, no_user)}")
     admin_role = b.user_role(a, "1")
     # Leave admin as the last user holding the admin role, so the script's assign(1, ...) meets the last-admin rule;
     # the others are put back afterwards.
-    others = [uid for uid in sorted(set(w.ids.values()) - {"1"})
-              if (b.user_role(a, uid) or {}).get("id") == admin_role["id"]]
-    moved = [b.assign_role(a, uid, w.roles["viewer"])[0] for uid in others]
+    others = [other for other in sorted(set(w.ids.values()) - {"1"})
+              if (b.user_role(a, other) or {}).get("id") == admin_role["id"]]
+    moved = [b.assign_role(a, other, w.roles["viewer"])[0] for other in others]
     r.check("UserRoles: every other admin moved off for the last-admin case", all(s in (200, 204) for s in moved),
             f"other admins {others}, HTTP {moved}")
+    if not all(s in (200, 204) for s in moved):
+        # With another admin left, the script's assign(1, ...) would move admin itself off the admin role, and every
+        # later check in this scenario would fail for that reason. Put back what moved and stop here.
+        for other, status in zip(others, moved):
+            if status in (200, 204):
+                b.assign_role(a, other, admin_role["id"])
+        b.delete_role(a, rid)
+        return
 
     cid, mark = str(uuid.uuid4()), "RBAC56E2E-" + uuid.uuid4().hex[:8]
     channel = ET.fromstring(b.channel_xml(cid, "rbac e2e UserRoles " + cid[:8]))
     script = USER_ROLES_SCRIPT
     for key, value in (("@ROLE@", json.dumps(role_name)), ("@ROLE_UPPER@", json.dumps(role_name.upper())),
-                       ("@UID@", str(uid)), ("@MARK@", json.dumps(mark))):
+                       ("@UID@", str(uid)), ("@NO_USER@", no_user), ("@MARK@", json.dumps(mark))):
         script = script.replace(key, value)
     channel.find("deployScript").text = script
     status, text = a.request("POST", "/channels", ET.tostring(channel, encoding="unicode"), accept="application/json")
@@ -553,7 +581,8 @@ def user_roles(r, w):
             f"saved={saved} results={results}")
     wanted = {"ready": "true", "names_has_role": "true", "admin": admin_role["name"], "current_before": "null",
               "assign": "ASSIGNED", "assign_again": "ALREADY_ASSIGNED", "assign_missing": "NO_SUCH_ROLE",
-              "assign_case": "NO_SUCH_ROLE", "current_after": role_name, "last_admin": "LAST_ADMIN",
+              "assign_case": "NO_SUCH_ROLE", "current_after": role_name,
+              "assign_unknown": "java.lang.IllegalArgumentException", "last_admin": "LAST_ADMIN",
               "admin_after": admin_role["name"]}
     labels = {"ready": "isReady is true", "names_has_role": "roleNames lists the role",
               "admin": "adminRoleName is the admin role", "current_before": "currentRoleName is null with no role",
@@ -561,6 +590,7 @@ def user_roles(r, w):
               "assign_missing": "a name no role has is NO_SUCH_ROLE",
               "assign_case": "the name in other letter case is NO_SUCH_ROLE",
               "current_after": "currentRoleName is the new role",
+              "assign_unknown": "a user id the engine doesn't have throws IllegalArgumentException",
               "last_admin": "moving the last admin off is LAST_ADMIN",
               "admin_after": "and the last admin keeps the admin role"}
     for key, value in wanted.items():
@@ -576,7 +606,7 @@ def user_roles(r, w):
 
     undeployed = b.undeploy_channel(a, cid)[0] if saved else None
     deleted = b.delete_channel(a, cid)[0] if saved else None
-    restored = [b.assign_role(a, uid, admin_role["id"])[0] for uid in others]
+    restored = [b.assign_role(a, other, admin_role["id"])[0] for other in others]
     unassigned, _ = b.remove_role(a, uid)
     gone, _ = b.delete_role(a, rid)
     r.check("UserRoles: its channel, role and assignments are put back",
@@ -611,6 +641,7 @@ def user_preferences(r, w):
     # The other two preference calls: all of a user's preferences at once (the body sent back as read), and the
     # login notification's acknowledgement.
     status, mine = viewer.request("GET", f"/users/{own}/preferences")
+    r.check("preferences: read-only reads all its preferences to send back", status == 200, f"HTTP {status}")
     expect(r, "preferences: read-only writes its own preferences at once", viewer, "PUT", f"/users/{own}/preferences",
            (200, 204), body=mine)
     expect(r, "preferences: read-only is refused writing another user's preferences at once", viewer, "PUT",

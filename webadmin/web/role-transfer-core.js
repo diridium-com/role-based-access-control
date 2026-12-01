@@ -11,6 +11,13 @@
 /* ---- role export and import (strings and logic match the Swing client) ------ */
 
 // Settings panel tasks.
+/** Whether a failed import apply is worth previewing again: the server refused it with its own reason, a 400, or a
+ *  409 because the roles changed since the preview. Anything else, a 403 or a lost connection, would fail the preview
+ *  too, and the same error would show twice. The Swing twin is RoleImportText.previewAgainAfter. */
+export function previewAgainAfter(e) {
+    return !!e && (e.status === 400 || e.status === 409);
+}
+
 export const TASK_EXPORT_ROLES = 'Export Roles';
 export const TASK_EXPORT_ROLES_TOOLTIP = 'Export roles to a file.';
 export const TASK_IMPORT_ROLES = 'Import Roles';

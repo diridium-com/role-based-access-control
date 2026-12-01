@@ -294,7 +294,7 @@ class SecureAuthorizationControllerTest {
     private static final String RBAC_GROUP = TaskConstants.SETTINGS_KEY_PREFIX + "Role-Based Access Control";
 
     @Test
-    void checkTask_exportAndImportRoles_followTheAdminFlag() throws Exception {
+    void checkTask_theAdminOnlyTasks_followTheAdminFlag() throws Exception {
         SecureAuthorizationController admin = withPermissions(Set.of(RbacServletInterface.PERMISSION_VIEW));
         setField(admin, "adminRole", true);
         assertTrue(admin.checkTask(RBAC_GROUP, "doExportRoles"));
@@ -474,6 +474,29 @@ class SecureAuthorizationControllerTest {
         assertTrue(c.checkTask("group", TaskConstants.VIEW_CHANNEL));
         assertTrue(c.checkTask(RBAC_GROUP, "doExportRoles"));
         assertFalse(c.checkTask("settings_Foo Plugin", "doRefresh"), "the extension map was merged");
+    }
+
+    @Test
+    void aLoadStartedWhileOneRuns_returnsAtOnce_andTheFirstLoadFinishes() {
+        SecureAuthorizationController c = new SecureAuthorizationController();
+        AtomicInteger loads = new AtomicInteger();
+        c.servlet = () -> rbac(method -> {
+            switch (method) {
+                case "getMyPermissions":
+                    if (loads.incrementAndGet() == 1) {
+                        c.initialize(); // a second load, arriving while this one runs
+                    }
+                    return Set.of("viewChannels");
+                case "getExtensionTaskPermissions":
+                    return Map.of();
+                default:
+                    throw new UnsupportedOperationException(method);
+            }
+        });
+        c.currentUserId = () -> 1;
+        c.initialize();
+        assertEquals(1, loads.get(), "the load that arrived meanwhile sent no second request");
+        assertTrue(c.checkTask("group", TaskConstants.VIEW_CHANNEL));
     }
 
     // ========== Helpers ==========

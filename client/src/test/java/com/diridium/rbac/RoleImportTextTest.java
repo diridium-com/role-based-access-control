@@ -265,7 +265,7 @@ class RoleImportTextTest {
     }
 
     @Test
-    void previewAgainAfter_onlyAFailureTheServerAnswered() {
+    void previewAgainAfter_onlyA400Or409WithTheServersMessage() {
         assertTrue(RoleImportText.previewAgainAfter(new ClientException("Method failed: HTTP/1.1 409 Conflict",
                 new EntityException("The roles changed since the preview. Preview the import again."))));
         assertFalse(RoleImportText.previewAgainAfter(

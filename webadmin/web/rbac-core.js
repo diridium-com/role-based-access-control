@@ -437,8 +437,10 @@ export function javaTrim(s) {
     return String(s ?? '').replace(/^[\u0000- ]+|[\u0000- ]+$/g, '');
 }
 
-/** The value a role editor saves for its name or description: the stored value when the field wasn't edited, so a
- *  value a text field can't show (a line break) is kept as it is; otherwise the field, trimmed as Swing trims it. */
+/** The value a role editor saves for its name or description: the stored value when the field wasn't edited, or
+ *  was edited back to what it showed (a text input drops line breaks, so it shows the stored value without them);
+ *  otherwise the field, trimmed as Swing trims it. */
 export function savedText(stored, current) {
-    return stored != null && current === stored ? stored : javaTrim(current);
+    const unedited = stored != null && (current === stored || current === stored.replace(/[\r\n]/g, ''));
+    return unedited ? stored : javaTrim(current);
 }
