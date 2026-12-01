@@ -515,12 +515,6 @@ public class RbacAuthorizationController extends AuthorizationController {
      * @param operationName the runtime operation name, {@code <PLUGIN_POINT>#<operation>}
      * @return the permission to require, or {@code null} for none
      */
-    /** Whether a role can be granted this permission: a core permission, or one an installed plugin registers. */
-    private boolean isGrantable(String permission) {
-        return corePermissions.contains(permission) || extensionPermissionToPlugin.containsKey(permission)
-                || extensionOperationToPermission.containsValue(permission);
-    }
-
     private String enforceableLabel(String operationName) {
         String label = labelledOperationToPermission.get(operationName);
         if (label == null) {
@@ -532,6 +526,12 @@ public class RbacAuthorizationController extends AuthorizationController {
         log.warn("RBAC: operation '{}' is labelled '{}', which no role can be granted; treating it as having no permission",
                 NameCharacters.forLog(operationName), NameCharacters.forLog(label));
         return null;
+    }
+
+    /** Whether a role can be granted this permission: a core permission, or one an installed plugin registers. */
+    private boolean isGrantable(String permission) {
+        return corePermissions.contains(permission) || extensionPermissionToPlugin.containsKey(permission)
+                || extensionOperationToPermission.containsValue(permission);
     }
 
     /**

@@ -514,6 +514,12 @@ class RoleImportPlannerTest {
                 () -> plan(true, new ExportedRole("Lab", "other\u007fdesc", List.of("viewChannels"), false, List.of())));
     }
 
+    @Test
+    void theAdminRoleWithAChangedDescriptionHoldingADeleteCharacter_isSkipped_notRefused() throws Exception {
+        Plan plan = plan(true, new ExportedRole("Administrator", "bad\u007fdesc", List.of("viewChannels"), false, List.of()));
+        assertEquals(Action.SKIP, plan.rows().get(0).getAction());
+    }
+
     // ========== Helpers ==========
 
     private Plan plan(boolean applyChannels, ExportedRole... fileRoles) throws Refusal {

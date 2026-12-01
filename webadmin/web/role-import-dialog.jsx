@@ -19,7 +19,7 @@ import {
     PERMISSION_COLUMNS, CHANNEL_COLUMNS, CHANNEL_ID_COLUMNS, PERMISSIONS_LEGEND, CHANNELS_LEGEND, CHANNELS_NOT_APPLIED,
     importRefusedText, importSourceText, importedText, actionLabel, canTick, notesText,
     mergeTicks, pickedIndexes, nameMatchHint, sortByColumn, IMPORT_COUNT_COLUMNS, permissionsCountText, channelsCountText,
-    permissionsHeading, channelsHeading, permissionRows, channelRows, everyChannelText
+    permissionsHeading, channelsHeading, permissionRows, channelRows, everyChannelText, previewAgainAfter
 } from './role-transfer-core.js';
 import { toggleIn } from './rbac-core.js';
 import { makeTransferShell } from './role-transfer-shell.jsx';
@@ -98,7 +98,11 @@ export function makeRoleImportDialog(platform, api) {
                 });
             } catch (e) {
                 ui.toast(errorText(e), 'error');
-                await preview(result.applyChannels, result.matchChannelsByName);
+                if (previewAgainAfter(e)) {
+                    await preview(result.applyChannels, result.matchChannelsByName);
+                } else {
+                    setBusy(false);
+                }
                 return;
             }
             ui.toast(importedText(pick.length), 'success');

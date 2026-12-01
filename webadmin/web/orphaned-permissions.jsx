@@ -64,13 +64,13 @@ export function makeOrphanedPermissions(platform, api) {
         const disabledLine = orphanedDisabledLine(list.disabledPlugins);
 
         return (
-            <Shell title={TASK_ORPHANED_PERMISSIONS} onCancel={onClose} footer={(
+            <Shell title={TASK_ORPHANED_PERMISSIONS} onCancel={onClose} closable={!busy} footer={(
                 <>
                     <button className="btn" disabled={busy || picked.length === 0}
                         onClick={() => remove(picked)}>Remove Selected</button>
                     <button className="btn" disabled={busy || list.grants.length === 0}
                         onClick={() => remove(list.grants)}>Remove All</button>
-                    <button className="btn btn-primary" onClick={onClose}>Close</button>
+                    <button className="btn btn-primary" disabled={busy} onClick={onClose}>Close</button>
                 </>
             )}>
                 <div style={{ marginBottom: 8 }}>{ORPHANED_INTRO}</div>

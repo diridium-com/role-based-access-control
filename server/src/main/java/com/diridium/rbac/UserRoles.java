@@ -105,7 +105,8 @@ public final class UserRoles {
                 UserRoles::refreshCachedPermissions, DeletedUserCleanup::usernameOf, UserRoles::userExists);
     }
 
-    private static boolean userExists(int userId) {
+    /** Whether the engine has a user with this id. Also used by the REST assign call. */
+    static boolean userExists(int userId) {
         try {
             return ControllerFactory.getFactory().createUserController().getUser(userId, null) != null;
         } catch (ControllerException e) {

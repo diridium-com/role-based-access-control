@@ -245,26 +245,29 @@ test('automatic retries exhaust their budget; later lazy checks can still recove
     assert.equal(h.platform.controller.checkTask('settings_Role-Based Access Control', 'doRefresh'), true);
 });
 
-/* ---- admin flag for Export Roles and Import Roles ------------------------------ */
+/* ---- admin flag for the admin-only tasks: Export Roles, Import Roles, Orphaned Permissions ---- */
 
 const EXPORT_TASK = ['settings_Role-Based Access Control', 'doExportRoles'];
 const IMPORT_TASK = ['settings_Role-Based Access Control', 'doImportRoles'];
+const ORPHANED_TASK = ['settings_Role-Based Access Control', 'doShowOrphanedPermissions'];
 
-test('a View Roles holder in the admin role sees both tasks; the role is read with the current user id', async t => {
+test('a View Roles holder in the admin role sees all three tasks; the role is read with the current user id', async t => {
     const h = harness(t);
     h.userRole(async () => ({ isAdmin: true }));
     await h.register();
     assert.deepEqual(h.roleCalls, [7]);
     assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), true);
     assert.equal(h.platform.controller.checkTask(...IMPORT_TASK), true);
+    assert.equal(h.platform.controller.checkTask(...ORPHANED_TASK), true);
 });
 
-test('a View Roles holder in another role sees neither task', async t => {
+test('a View Roles holder in another role sees none of the three', async t => {
     const h = harness(t);
     await h.register();
     assert.deepEqual(h.roleCalls, [7]);
     assert.equal(h.platform.controller.checkTask(...EXPORT_TASK), false);
     assert.equal(h.platform.controller.checkTask(...IMPORT_TASK), false);
+    assert.equal(h.platform.controller.checkTask(...ORPHANED_TASK), false);
 });
 
 test('without View Roles the role is never read and the tasks stay hidden', async t => {

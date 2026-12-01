@@ -1038,6 +1038,25 @@ class RbacAuthorizationControllerTest {
     }
 
     @Test
+    void aFailureReadingTheLabels_stillBuildsTheController_andLabelledOperationsStayUnknown() throws Exception {
+        ConnectorMetaData connector = new ConnectorMetaData();
+        connector.setName("Test Writer");
+        ApiProvider provider = new ApiProvider();
+        provider.setType(ApiProvider.Type.SERVLET_INTERFACE);
+        provider.setName(RegisteredOperationLabelsTest.LabelledService.class.getName());
+        connector.setApiProviders(List.of(provider));
+        ExtensionController extensions = mock(ExtensionController.class);
+        when(extensions.getConnectorMetaData()).thenReturn(Map.of("Test Writer", connector));
+        when(extensions.getPluginMetaData()).thenReturn(Map.of());
+        when(extensions.isExtensionEnabled("Test Writer")).thenThrow(new IllegalStateException("not ready"));
+        when(factory.createExtensionController()).thenReturn(extensions);
+
+        RbacAuthorizationController unlabelled = new RbacAuthorizationController();
+        givenUserHasRole(2, 5, Set.of("viewDashboard"), null);
+        assertTrue(unlabelled.isUserAuthorized(2, op("Test Connector Service#testConnection"), null, "127.0.0.1", false));
+    }
+
+    @Test
     void labelledOperation_refusedWithoutItsPermission() {
         RbacAuthorizationController labelled = controllerWithRegistered(RegisteredOperationLabelsTest.LabelledService.class);
         givenUserHasRole(2, 5, Set.of("viewDashboard"), null);

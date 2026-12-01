@@ -54,8 +54,9 @@ class RoleTransferActions {
         this.channelMap = channelMap;
     }
 
-    // Set while the roles load for the export dialog, so a second press opens no second dialog.
-    private boolean exporting;
+    // Set while an export or import waits on the server (the roles load, the export file, the import preview), so a
+    // second press of Export Roles or Import Roles starts nothing. Cleared when the call returns, before any dialog.
+    private boolean busy;
 
     private RbacServletInterface rbac() {
         return parent.mirthClient.getServlet(RbacServletInterface.class);
@@ -64,10 +65,10 @@ class RoleTransferActions {
     // ========== Export ==========
 
     void exportRoles() {
-        if (exporting) {
-            return; // a second press while the roles load
+        if (busy) {
+            return;
         }
-        exporting = true;
+        busy = true;
         background(() -> rbac().getRoles(), roles -> {
             List<Role> exportable = new ArrayList<>();
             for (Role role : roles) {
@@ -85,10 +86,11 @@ class RoleTransferActions {
             if (ids != null) {
                 fetchAndSave(ids);
             }
-        }, () -> exporting = false);
+        }, () -> busy = false);
     }
 
     private void fetchAndSave(List<Integer> ids) {
+        busy = true;
         background(() -> rbac().exportRoles(new HashSet<>(ids)), text -> {
             File file = parent.createFileForExport(DEFAULT_FILE_NAME, "XML");
             if (file == null) {
@@ -102,12 +104,15 @@ class RoleTransferActions {
                 return;
             }
             parent.alertInformation(parent, "Exported " + ids.size() + " role(s).");
-        });
+        }, () -> busy = false);
     }
 
     // ========== Import ==========
 
     void importRoles() {
+        if (busy) {
+            return;
+        }
         File file = parent.browseForFile("XML");
         if (file == null) {
             return;
@@ -137,6 +142,7 @@ class RoleTransferActions {
                 return rbac().importRoles(fileText, false, applyChannels, matchChannelsByName, pick, planToken);
             }
         };
+        busy = true;
         background(() -> backend.preview(true, false), first -> {
             if (!first.isImportable()) {
                 parent.alertError(parent, "This file can't be imported: " + first.getRefusal());
@@ -148,7 +154,7 @@ class RoleTransferActions {
                 parent.alertInformation(parent, "Imported " + dialog.getImportedCount() + " role(s).");
                 refreshPanel.run();
             }
-        });
+        }, () -> busy = false);
     }
 
     // ========== Shared ==========

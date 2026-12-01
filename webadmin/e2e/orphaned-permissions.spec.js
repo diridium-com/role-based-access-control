@@ -29,7 +29,8 @@ const ROLES_VIEWER = { ...READ_ONLY_ROLE, id: 4, name: 'Roles Viewer', permissio
 const task = (page, name) => page.getByRole('button', { name, exact: true });
 
 // lists: what each GET of the list answers, in turn (the last one repeats).
-async function openPanel(page, { lists = [LIST], userRole = ADMIN_ROLE } = {}) {
+// hold: a promise the removal waits on before it answers.
+async function openPanel(page, { lists = [LIST], userRole = ADMIN_ROLE, hold = null } = {}) {
     const removals = [];
     let roleListLoads = 0;
     page.on('request', (req) => {
@@ -39,7 +40,11 @@ async function openPanel(page, { lists = [LIST], userRole = ADMIN_ROLE } = {}) {
     await mockEngineWithRbac(page, {
         ...rbacFixtures({ userRole }),
         'GET /extensions/rbac/roles/_unregistered': () => lists[Math.min(reads++, lists.length - 1)],
-        'POST /extensions/rbac/roles/_unregistered/_remove': (req) => { removals.push(req.postData()); return { int: 1 }; }
+        'POST /extensions/rbac/roles/_unregistered/_remove': async (req) => {
+            removals.push(req.postData());
+            if (hold) await hold;
+            return { int: 1 };
+        }
     });
     await page.goto('/settings');
     await page.getByRole('tab', { name: 'Role-Based Access Control', exact: true }).click();
@@ -89,6 +94,23 @@ test.describe('the Orphaned Permissions task', () => {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await expect(page.locator('.rbac-overlay').locator('tbody tr')).toHaveCount(3);
         expect(removals).toEqual([]);
+    });
+
+    test('while a removal runs, the dialog can\'t be closed', async ({ page }) => {
+        let release;
+        const hold = new Promise((resolve) => { release = resolve; });
+        await openPanel(page, { lists: [LIST, NONE], hold });
+        await task(page, 'Orphaned Permissions').click();
+        const dialog = page.locator('.rbac-overlay');
+        const close = dialog.locator('button.btn-primary', { hasText: 'Close' });
+        await dialog.getByRole('button', { name: 'Remove All' }).click();
+        await page.getByRole('button', { name: 'Remove', exact: true }).click();
+        await expect(close).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeVisible();
+        release();
+        await expect(dialog.getByText(EMPTY)).toBeVisible();
+        await expect(close).toBeEnabled();
     });
 
     test('with nothing orphaned, the dialog says so and offers no removal', async ({ page }) => {

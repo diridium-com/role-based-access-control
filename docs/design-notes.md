@@ -326,3 +326,32 @@ OIDC's direct calls keep working. Going by its code, if they stopped working, OI
 - A race test for Remove Role, beside the existing `twoSignInsDemotingTheLastTwoAdmins_leaveOneAdmin` and `aSignInAndTheAdministratorsAssignRole_runOneAtATimeToo`.
 - Browser tests: a description with a line break kept when only the name is edited, and the roles list read again after an orphaned permission is removed.
 - The e2e suite: the startup line above, the two preference calls it didn't check (writing all of a user's preferences at once, and acknowledging the login notification) for a user's own account and another user's, and on Derby no uninstall check of the schema version, which the suite can't read from the embedded database.
+
+## 2026-12-01: fixes from the second 1.4.0 review
+
+**Correction to the 2026-11-30 entry: the web role editor never lost a line break in the middle of a value.** The web editor saves the value in its state, which is the stored value until the field is edited; the text input only displays it. The browser test that entry lists passed with the old code (measured). What the web change did: an unedited value is no longer trimmed, so its leading and trailing spaces and line breaks are kept, and an edited one is trimmed as Java's `String.trim()` does. The browser test now uses a description ending in a line break, which the old code dropped. That entry also says typing the same text in either editor saves the same name. That isn't true for a value with a line break: after an edit, the Swing field has turned the line break into a space, and the web field has dropped it.
+
+**The web editor counts a field edited back to its first shown text as unedited, as Swing does.** A text input drops line breaks, so the web also compares the field with the stored value without them. A user who edits such a name and then types back exactly what the field showed saves the stored name, line break included.
+
+**The "(no longer exists)" row needs one more condition than the 2026-11-30 entry gives:** the import names that channel id too. A channel id the role has and the import doesn't name shows its id, found "not in the import".
+
+**REST Assign Role answers 404 for a user id the engine doesn't have,** with the message "No engine user has the id N.", as `UserRoles.assign` refuses one. A row for such an id would give the role to a user the engine created later with that id.
+
+**Import refusal messages show the role name through `forLog`, so a backslash shows doubled.** When the import refuses a name for a control character, the escaping is what makes that character visible in the message. The doubled backslash keeps a name containing the two characters `\n` distinct from one containing a line break.
+
+**The web import previews again only after a 400 or 409, as Swing does.** A 403 or a lost connection would fail the preview too and show the same error twice. The web Orphaned Permissions dialog can't be closed during a removal, as Swing's can't.
+
+**Swing: Import Roles and the export download are guarded against a second press too, and the Orphaned Permissions dialog always clears its guards.** One flag covers any export or import call in flight. If anything goes wrong after the dialog's server call returns, it now runs its failure path, which clears the guards, so an exception can't leave the dialog stuck open or the task unresponsive until the Administrator restarts.
+
+**The release gate fails closed if GitHub's answer isn't a number,** and its refusal says to re-run the job once the Build run on main passes, as RELEASING.md now does.
+
+### Tests
+
+- `LogNameEscapingTest` matches each quoted placeholder to its argument by position, and `SqlStatementIdCoverageTest` reads the statement ids from the sources.
+- Unit tests for the label-read failure, the REST 404, the import's admin-role skip, the web retry rule, the web's edited-back field, and the Swing permission-load guard.
+- Browser tests: a 403 on apply sends no second preview, Close is off while a removal runs, and the line-break test as above.
+- The e2e suite: `UserRoles.assign` with a user id the engine doesn't have throws `IllegalArgumentException`, and the REST call answers 404 and stores nothing. The `UserRoles` check stops before its channel script if another admin couldn't be moved off the admin role. The suite writes the number of labels read in a note.
+
+### Not covered
+
+- rbac's CI has no Swing UI tests. The Swing changes of both 1.4.0 reviews are covered by unit tests only where they don't need a window (the saved-text rule, the refusal messages, the permission-load guard). The dialog and task guards, and the Swing role editor's comparison with the text its fields showed when it opened, were clicked through on OIE 4.7.0, not tested in CI.

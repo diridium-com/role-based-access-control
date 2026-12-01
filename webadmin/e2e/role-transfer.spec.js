@@ -705,6 +705,29 @@ test.describe('Import Roles', () => {
         await expect(toast(page, 'Imported 1 role(s).')).toHaveCount(0);
     });
 
+    test('a 403 on apply shows the refusal once and sends no second preview', async ({ page }) => {
+        const seen = watch(page);
+        const REFUSED = 'Importing roles needs the admin role.';
+        let refuse = false;
+        await openPanel(page, importFixtures(IMPORT_PREVIEW_TWO_ROWS, {
+            'POST /extensions/rbac/roles/_import': (req) => {
+                // Preview and apply are one server call, so once it refuses, a preview is refused too.
+                if (refuse) return { __status: 403, body: REFUSED };
+                return echoSettings(IMPORT_PREVIEW_TWO_ROWS, new URL(req.url()).searchParams);
+            }
+        }));
+        await chooseFile(page);
+        const box = dialog(page, 'Import Roles');
+        await expect(box.locator('.rbac-xfer-roles tbody tr')).toHaveCount(2);
+        const previews = seen.previews.length;
+        refuse = true;
+        await box.getByRole('button', { name: 'Import', exact: true }).click();
+        await expect(dialog(page, 'Error').getByText(REFUSED)).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        expect(seen.applies).toHaveLength(1);
+        expect(seen.previews).toHaveLength(previews);
+    });
+
     test('a failed preview keeps the shown preview, its "not applied" state and hint, and disables Import until one succeeds', async ({ page }) => {
         const seen = watch(page);
         let fail = false;

@@ -74,7 +74,7 @@ public class RbacServlet extends MirthServlet implements RbacServletInterface {
         // by stored perms (isUserAuthorized bypasses on the flag; getMyPermissions returns
         // the full catalog for any admin-role holder regardless of what is stored).
         AdminRoleGuard adminGuard = new AdminRoleGuard(repo, PermissionUtil::getAllCorePermissions);
-        this.roleService = new RoleService(repo, adminGuard, auditLog, this::invalidateCache);
+        this.roleService = new RoleService(repo, adminGuard, auditLog, this::invalidateCache, UserRoles::userExists);
         this.transferService = new RoleTransferService(repo, auditLog, this::invalidateCache,
                 this::getAllPermissions, RbacServlet::allChannelNames, RbacServlet::rbacVersion,
                 () -> ConfigurationController.getInstance().getServerVersion());
