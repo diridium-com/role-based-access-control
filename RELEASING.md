@@ -30,11 +30,12 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 ## 3. Build the signed zip
 
-Check out the tag on the machine with the YubiKey. If its local Maven repository does not have the engine jars for this `mc.version` yet, run `./scripts/install-engine-jars.sh` first. The `signing` profile also needs `yubikey-pkcs11.cfg` and `certchain.pem` in the repo root; both are gitignored. From the repo root:
+Check out the tag where the signing build runs. For Diridium that is the dev VM, with the YubiKey forwarded to it for the length of the build; the key's owner runs the build and types the PIN. If its local Maven repository does not have the engine jars for this `mc.version` yet, run `./scripts/install-engine-jars.sh` first. The `signing` profile also needs `yubikey-pkcs11.cfg` and `certchain.pem` in the repo root; both are gitignored. From the repo root:
 
 ```bash
-read -rs -p "YubiKey PIN: " PIN; echo
+read -rs PIN
 mvn clean package -Psigning -Dsigning.storepass="$PIN"
+unset PIN
 ```
 
 Read the PIN into a variable first; typed into the command, it lands in the shell history. (On the dev VM, `sign-release` does exactly this.)
@@ -58,6 +59,8 @@ Regenerate the sidecar from the signed zip and replace both assets on the draft:
 sha256sum rbac-X.Y.Z.zip > rbac-X.Y.Z.zip.sha256
 gh release upload vX.Y.Z rbac-X.Y.Z.zip rbac-X.Y.Z.zip.sha256 --clobber
 ```
+
+Don't re-run the release workflow after this upload: it puts the unsigned zip back on the draft.
 
 Review the draft, then publish it by hand. Never upload over a published release's assets; cut a new version instead.
 

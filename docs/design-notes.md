@@ -355,3 +355,55 @@ OIDC's direct calls keep working. Going by its code, if they stopped working, OI
 ### Not covered
 
 - rbac's CI has no Swing UI tests. The Swing changes of both 1.4.0 reviews are covered by unit tests only where they don't need a window (the saved-text rule, the refusal messages, the permission-load guard). The dialog and task guards, and the Swing role editor's comparison with the text its fields showed when it opened, were clicked through on OIE 4.7.0, not tested in CI.
+
+## 2026-12-22: engine limits, operation checks, grants and tests
+
+### Engine calls that don't apply channel restrictions
+
+rbac limits a role to channels only through the engine's own redaction (`redactChannel*` and `ChannelAuthorizer`). `isUserAuthorized` and `checkTask` aren't told which channel a call is about. Where the engine doesn't redact, a restricted user who holds the call's permission reaches beyond their channels, and the plugin can't fix it. Examples:
+
+- `updateChannel` authorizes the channel id in the path but saves the channel in the body.
+- `getAllStatistics` answers the statistics of every channel.
+- `getChannelGroups` lists each group's member channels.
+- `getServerConfiguration` holds every channel and alert in full, for a role with the backup permission.
+- Creating, reading, changing, enabling and deleting alerts doesn't check channels. Only the channel lists that the alert editor loads are redacted.
+
+### Swing controls rbac can't gate
+
+- `ChannelPanel.canViewChannelGroups` is read once, when the engine builds the channel panel at sign-in, and rbac's controller has loaded by then. Checked in the 4.7.0 Administrator: it was false for a role without `viewChannelGroups` and true for the same role with it. A permission changed later reaches it at the next sign-in.
+- The Configuration Map tab keeps its Add and Remove buttons and editable cells for a user who may only view it. Save stays hidden, because the engine asks `checkTask` again in `setVisibleTasks` (`Frame.java:1665` in 4.7.0), and the server refuses the write. The engine has no hook for controls inside a settings panel, so hiding them would need reflection into each panel's private fields, for every tab and every engine version.
+- Debug Channel and Deploy Channel sit at task-pane positions 16 and 17, outside every range the engine passes to `setVisibleTasks`. The filter and transformer editors add their links without a task name.
+
+### Operations every signed-in user may call
+
+- rbac's own `getMyPermissions` and `getExtensionTaskPermissions` arrive through an extension servlet, so they are allowed by their full name, `Role-Based Access Control#...`.
+- Web plugin discovery (`getWebPluginPaths`, `getWebPluginResource`, under the engine's name and under `Web Support#...`) is allowed too. A user with no role never gets that far in the web Administrator: its first call after sign-in, `getCurrentUser`, is refused. No other Web Support operation is exempt.
+- `getAllUsers` and `getUser` are not on that list. They are in `DEGRADABLE_OPERATIONS`.
+- `getServerSettings` was on it once and exposed the SMTP credentials. It now needs the permission to view server settings.
+
+### Extension operations
+
+- The engine wraps a call to an extension's servlet in `ExtensionOperation`, whose name starts with the plugin's name. A map keyed by the bare operation name never matched, so rbac's own management calls went unchecked.
+- `DEGRADABLE_OPERATIONS` holds engine calls only. A plugin's own read that expects to return less when refused gets a 403 instead.
+- The operations of a plugin that registers with no extension name are stored under the bare operation name. That never matches the name the engine sends, so they are allowed as unknown.
+- When two plugins register the same permission name, the later one owns it in the role editors' headers, both plugins' operations need it, and a warning names both.
+
+### Orphaned grants and imports
+
+- An import that overwrites a role drops its orphaned grants, because the importer keeps only permissions the engine offers. Saving the role in an editor keeps them.
+- Every database has `UNIQUE (role_id, permission)`. On MySQL 8.4 and SQL Server 2022 it also keeps a role from holding two names that differ only in case (measured), so removing a grant by name removes one grant.
+
+### While rbac is disabled but the engine hasn't restarted
+
+The server still refuses calls and the Administrator shows every button. rbac can't be enabled again from its own tab: enable the extension and restart.
+
+### Class names
+
+- `UnlistableRoles` logs the roles whose name, description or permission holds a character XML can't carry. `UNSAFE_CHARACTERS` and `UNSAFE_DESCRIPTION` are the two refusal messages.
+- `ReflectionCallerContractTest` pins the repository methods OIDC 1.0.3 calls. It also pins `RbacAuthorizationController.invalidateCache(Integer)`, which other plugins call directly.
+
+### Tests
+
+- `RawJdbcTest`: only `RbacMigrator` names a JDBC type or calls `getConnection()`.
+- `ModelTypesAllowedTest`, one in the server module and one in the client module: both sides whitelist rbac's model classes. These read the source, so they check that the call is there and passes the package wildcard, not that it works. `RoleSerializationTest` checks that such a wildcard covers the classes.
+- `DegradableOperationsTest`: the engine's public servlet methods marked `@DontCheckAuthorized` are the same names we reviewed for `DEGRADABLE_OPERATIONS`. It compares names, so it misses a new overload of a known name, and it can't tell whether a method returns less when refused.
